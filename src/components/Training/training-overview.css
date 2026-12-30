@@ -65,50 +65,6 @@
   padding: 1rem;
 }
 
-.workout-report {
-  position: fixed;
-  inset: 0;
-  z-index: 20000;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: env(safe-area-inset-top, 0rem) env(safe-area-inset-right, 0rem) env(safe-area-inset-bottom, 0rem) env(safe-area-inset-left, 0rem);
-  background: var(--bg-color);
-  color: var(--text-main);
-}
-
-.workout-report-page {
-  width: 100%;
-  max-width: 40rem;
-  min-height: 100%;
-  margin: 0 auto;
-  padding: 1.25rem;
-}
-
-.workout-report-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-bottom: 1.5rem;
-}
-.workout-report-header > div { min-width: 0; }
-.workout-report-header h1 { margin: .375rem 0; overflow-wrap: anywhere; }
-.workout-report-content { display: grid; gap: 1.25rem; }
-.workout-report-footer {
-  display: grid;
-  gap: .75rem;
-  margin-top: 1.25rem;
-  padding-top: 1.25rem;
-  border-top: 1px solid var(--glass-border);
-}
-.workout-report-close { width: 100%; margin: 0; min-height: 3rem; }
-
-@media (max-width: 36rem) {
-  .workout-report-header { flex-direction: column; align-items: stretch; }
-  .workout-report-header > div:nth-child(2) { width: 100%; gap: .5rem; }
-  .workout-report-header > div:nth-child(2) > div { min-width: 0; flex-wrap: wrap; }
-}
-
 .muscle-map-container .muscle-legend {
   margin: .75rem 0 0;
   color: var(--text-muted);
@@ -156,8 +112,7 @@
 
 @media (max-width: 22.5rem) {
   .workout-session .section-divider,
-  .cycle-muscle-map,
-  .workout-report-page { padding: .75rem; }
+  .cycle-muscle-map { padding: .75rem; }
   .workout-timer .timer-controls { gap: .25rem; }
   .workout-timer .timer-btn { width: 2.75rem; min-width: 2.75rem; }
 }
@@ -207,11 +162,6 @@
   .pre-session-context > div { flex-direction: column; gap: .25rem; }
   .pre-session-context span { text-align: left; }
 }
-.workout-report-phase { display: grid; gap: .75rem; }
-.workout-report-phase > h2 { margin: 0; font-size: var(--font-size-control); color: var(--text-main); }
-.workout-report-metrics { display: flex; flex-wrap: wrap; gap: .5rem; }
-.workout-report-metrics > span { padding: .5rem .75rem; border: 1px solid var(--glass-border); border-radius: var(--radius-control); background: var(--surface-light); color: var(--text-muted); }
-.workout-report-metrics strong { color: var(--text-main); }
 
 .pre-session-primary-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
 .post-session-ratings { margin: 20px 0; padding: 15px; }

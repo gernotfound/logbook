@@ -1,5 +1,6 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { WorkoutReportView } from '../../../src/components/Training/report/WorkoutReportView';
 import { WorkoutReportContent } from '../../../src/components/Training/report/WorkoutReportContent';
 import { computeWorkoutReport } from '../../../src/lib/calc/workoutReport';
 import type { WorkoutReport } from '../../../src/lib/calc/workoutReport';
@@ -93,4 +94,36 @@ describe('workout report presentation', () => {
         expect(screen.getByText('Record')).toBeTruthy();
         expect(container.textContent).toContain('Ultimo allenamento confrontabile · 21/12/2026 · 100 kg × 8 · RIR 2');
     });
+
+    it('shows the latest same-routine volume and lets the user inspect an earlier workout and its recorded sets', () => {
+        const loads = [[16, 30, 35, 20, 25, 15], [18, 30, 37.5, 20, 27.5, 15],
+            [18, 32.5, 37.5, 22.5, 27.5, 17.5], [20, 32.5, 40, 22.5, 30, 17.5]];
+        const sessions: WorkoutSession[] = loads.map((weights, week) => ({
+            id: `workout-${week}`, date: `2026-12-${String(8 + 7 * week).padStart(2, '0')}`, routineId: 'full', routineName: 'Full body',
+            exercises: weights.map((weight, index) => ({
+                exId: `exercise-${index}`, sessionNote: '',
+                sets: Array.from({ length: 3 }, (_, set) => ({ id: `set-${set}`, kg: String(weight), reps: '10' })),
+            })),
+        }));
+        render(<WorkoutReportView workout={sessions[3]} history={sessions} library={[]} fromEndWorkout onClose={() => undefined} />);
+        const dates = screen.getByRole('group', { name: 'Sedute della scheda' });
+        expect(within(dates).getAllByRole('button')).toHaveLength(4);
+        expect(within(dates).getByRole('button', { name: /29\/12\/2026/, pressed: true })).toBeTruthy();
+        expect(screen.getByText('+4,5%')).toBeTruthy();
+        expect(screen.getByText('3 esercizi con più volume · 3 invariati')).toBeTruthy();
+        expect(screen.getByText(/4.665 → 4.875 kg/)).toBeTruthy();
+
+        fireEvent.click(within(dates).getByRole('button', { name: /08\/12\/2026/ }));
+        expect(screen.getByText('Prima seduta della scheda')).toBeTruthy();
+        expect(screen.queryByText('+4,5%')).toBeNull();
+        expect(screen.getByText('Report allenamento')).toBeTruthy();
+
+        fireEvent.click(within(dates).getByRole('button', { name: /29\/12\/2026/ }));
+        const summary = screen.getByText('18 → 20 kg · 10 rip.').closest('summary')!;
+        const disclosure = summary.parentElement! as HTMLDetailsElement;
+        disclosure.open = true;
+        const table = within(disclosure).getByRole('table', { name: 'Serie registrate' });
+        expect(within(table).getAllByRole('cell', { name: '20 kg × 10' })).toHaveLength(3);
+    });
+
 });

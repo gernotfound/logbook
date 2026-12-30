@@ -51,3 +51,61 @@ test('recovers changes to Kinde history without replacing the current workout', 
         expect(data.history).toMatchObject([{ id: 'edit-history', globalDurationStr: '00:45:00', moodRating: 4, waterLiters: 1.25 }]);
     }, { planningUi: true });
 });
+
+test('reviews four sessions of the same routine from the account workout report', async ({ browser }, testInfo) => {
+    await withKindeReplicaDevices(browser, async ({ first, second, receipts, allowFirstCommit }) => {
+        await first.setViewportSize({ width: 390, height: 844 });
+        await first.emulateMedia({ reducedMotion: 'reduce' });
+        const result = await second.evaluate(() => {
+            const names = ['Goblet squat', 'Chest press', 'Lat machine', 'Leg curl', 'Rematore al cavo', 'Shoulder press'];
+            const weights = [[16, 30, 35, 20, 25, 15], [18, 30, 37.5, 20, 27.5, 15],
+                [18, 32.5, 37.5, 22.5, 27.5, 17.5], [20, 32.5, 40, 22.5, 30, 17.5]];
+            return window.kindeReplicaFixture!.submit([
+                ...names.map((name, index) => ({
+                    type: 'exercise.upsert' as const, exercise: { id: `report-${index}`, name, setsCount: 3, sets: [] },
+                })),
+                { type: 'routine.create', routine: { id: 'report-full-body', name: 'Full body',
+                    exercises: names.map((_, index) => ({ exId: `report-${index}`, setsCount: 3 })) } },
+                ...weights.map((loads, i) => ({
+                    type: 'history.upsert' as const, workout: {
+                        id: `report-session-${i}`, date: `2026-12-${String(8 + 7 * i).padStart(2, '0')}`,
+                        routineId: 'report-full-body', routineName: 'Full body',
+                        exercises: loads.map((kg, j) => ({ exId: `report-${j}`, sessionNote: '',
+                            sets: [1, 2, 3].map(set => ({ id: `report-${i}-${j}-${set}`, kg: String(kg), reps: '10' })) })),
+                    },
+                })),
+            ]);
+        });
+        expect(result.kind).toBe('cloud-acknowledged');
+        const before = receipts();
+        allowFirstCommit();
+        await first.bringToFront();
+        await mountKindePlanning(first);
+        await openKindeAccountArchive(first, 'training', 'Storico');
+        await first.getByRole('button', { name: 'Apri il dettaglio di Full body' }).click();
+        const dialog = first.getByRole('dialog');
+        await expect(dialog.getByText('+4,5%')).toBeVisible();
+        await expect(dialog.getByText('4.665 → 4.875 kg')).toBeVisible();
+        const graph = dialog.getByRole('group', { name: 'Sedute della scheda' });
+        const current = graph.getByRole('button', { name: /29\/12\/2026/ });
+        await expect(current).toHaveAttribute('aria-pressed', 'true');
+        expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+        const firstSession = graph.getByRole('button', { name: /08\/12\/2026/ });
+        await firstSession.click();
+        await expect(dialog.getByText('Prima seduta della scheda')).toBeVisible();
+        await current.click();
+        const exercise = dialog.locator('details').filter({ has: dialog.locator('summary').filter({ hasText: 'Goblet squat' }) });
+        await exercise.locator('summary').click();
+        const series = exercise.getByRole('table', { name: 'Serie registrate' });
+        await expect(series.getByRole('cell', { name: '20 kg × 10' })).toHaveCount(3);
+        await exercise.locator('summary').click();
+        if (process.env.LOGBOOK_E2E_CAPTURE_SURFACES === '1') {
+            await testInfo.attach('workout-report-mobile', { body: await dialog.screenshot(), contentType: 'image/png' });
+            await first.setViewportSize({ width: 1280, height: 900 });
+            await testInfo.attach('workout-report-desktop', { body: await dialog.screenshot(), contentType: 'image/png' });
+        }
+        await first.keyboard.press('Escape');
+        await expect(dialog).toHaveCount(0);
+        expect(receipts()).toBe(before);
+    }, { planningUi: true });
+});

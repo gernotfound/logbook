@@ -69,9 +69,9 @@
   - scrivere note sull'attrezzo (restano sull'esercizio) e promemoria per la prossima volta;
   - usare il cronometro di recupero, con i centesimi di secondo, vedere la durata totale e usare il metronomo;
   - eliminare la sessione in corso.
-- **Alla fine, si può:** valutare umore, pump, stanchezza, acqua e dolori; vedere il report con record e confronti; salvare come scheda un allenamento libero.
+- **Alla fine, si può:** valutare umore, pump, stanchezza, acqua e dolori; vedere prima il confronto del peso totale con l’ultima seduta della stessa scheda, il grafico delle ultime quattro sedute e poi progressione, serie e record per esercizio; salvare come scheda un allenamento libero.
 - **Funziona da sé:** lo schermo resta acceso dall'inizio della sessione fino a quando la si salva o la si elimina, anche nelle altre pagine dell'app, dove il dispositivo lo permette (PO 28/12/2026); una sessione in corso si ritrova alla riapertura, con i dati già inseriti; tutta la sessione, dall'inizio alla fine, funziona senza rete anche con l'account, senza avvisi: la rete mancante è segnalata solo se si apre un'altra pagina o se il salvataggio finale non riesce. Con l'account si salva online una volta sola, alla fine: se manca la rete l'allenamento resta sul dispositivo, è indicato come «non ancora salvato online» e parte da solo quando la rete torna.
-- **Non deve:** obbligare a seguire la scheda suggerita o a compilare il check-in; confrontare come equivalenti prestazioni con standard tecnici diversi; elencare durante la seduta i muscoli di ogni esercizio (PO 28/12/2026).
+- **Non deve:** obbligare a seguire la scheda suggerita o a compilare il check-in; confrontare come equivalenti prestazioni con standard tecnici diversi o sedute della scheda con esercizi di forza diversi; elencare durante la seduta i muscoli di ogni esercizio (PO 28/12/2026).
 
 ### Pianificazione
 

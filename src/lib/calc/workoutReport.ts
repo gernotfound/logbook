@@ -1,6 +1,6 @@
 import type { NutritionDay, WorkoutSession } from '../../types';
 import { getWorkoutDurationSeconds } from './workoutDuration';
-import { finiteSum } from './finiteAnalyticsMath';
+import { routineVolumeTrend, sumExerciseVolumes, type RoutineVolumePoint } from './workoutReportVolume';
 import {
     computeProgressionEngine,
     type DensityProgressionAnalysis,
@@ -26,32 +26,11 @@ export interface WorkoutReport {
     exerciseComparisons: ExerciseComparison[];
     newPRs: ExerciseComparison[];
     density?: DensityProgressionAnalysis;
+    routineVolume?: RoutineVolumePoint[];
 }
 
 export interface WorkoutReportContext extends ProgressionBodyweightContext {
     nutrition?: Record<string, NutritionDay>;
-}
-
-function sumExerciseVolumes(
-    exposures: ExerciseProgressionAnalysis['current'][],
-): { total: number; complete: boolean } {
-    let total = 0;
-    let complete = true;
-    for (const exposure of exposures) {
-        // Cardio and timed sets have no mechanical tonnage to complete.
-        if (exposure.trackingType === 'cardio' || exposure.trackingType === 'time') continue;
-        if (!exposure.tonnageComplete || exposure.tonnageKg === undefined) {
-            complete = false;
-            continue;
-        }
-        const next = finiteSum(total, exposure.tonnageKg);
-        if (next === null) {
-            complete = false;
-            continue;
-        }
-        total = next;
-    }
-    return { total, complete };
 }
 
 export function computeWorkoutReport(
@@ -65,10 +44,11 @@ export function computeWorkoutReport(
         ...context,
         ...(userWeight !== undefined ? { explicitBodyweightKg: userWeight } : {}),
     };
+    const availableExercises = libraryMap ?? new Map<string, ProgressionExerciseRef>();
     const engine = computeProgressionEngine(
         currentWorkout,
         history,
-        libraryMap ?? new Map<string, ProgressionExerciseRef>(),
+        availableExercises,
         progressionContext,
     );
 
@@ -79,9 +59,9 @@ export function computeWorkoutReport(
         progression,
     }));
 
-    const { total: totalVolume, complete: totalVolumeIsComplete } = sumExerciseVolumes(
-        engine.exercises.map(progression => progression.current),
-    );
+    const exposures = engine.exercises.map(progression => progression.current);
+    const { total: totalVolume, complete: totalVolumeIsComplete } = sumExerciseVolumes(exposures);
+    const routineVolume = routineVolumeTrend(currentWorkout, history, exposures, availableExercises, context.nutrition);
 
     return {
         isFirstSession: engine.exercises.every(progression => !progression.previousComparable),
@@ -92,6 +72,7 @@ export function computeWorkoutReport(
         totalVolumeIsComplete,
         exerciseComparisons,
         newPRs: exerciseComparisons.filter(comparison => comparison.isPR),
+        ...(routineVolume ? { routineVolume } : {}),
         ...(engine.density ? { density: engine.density } : {}),
     };
 }

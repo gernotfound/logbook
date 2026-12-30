@@ -4,6 +4,8 @@ import { computeWorkoutReport } from '../../../lib/calc/workoutReport';
 import { formatItalianDate, getLocalDateString } from '../../../lib/utils/date';
 import { formatDuration } from '../../../lib/utils/duration';
 import { WorkoutReportContent } from './WorkoutReportContent';
+import { WorkoutRoutineTrend } from './WorkoutRoutineTrend';
+import './workout-report.css';
 import type { WorkoutSession, Exercise, UserData } from '../../../types';
 import { useDialogStore } from '../../../store/useDialogStore';
 import { countLabel } from '../../../lib/utils/displayText';
@@ -36,6 +38,7 @@ export const WorkoutReportView: React.FC<WorkoutReportViewProps> = ({
     const hasExercises = (workout.exercises && workout.exercises.length > 0);
     const canSaveAsRoutine = Boolean(onSaveAsRoutine) && isFreeWorkoutJustEnded && hasExercises;
 
+    const [viewedSessionId, setViewedSessionId] = useState<string>();
     const [isSavingAsRoutine, setIsSavingAsRoutine] = useState(false);
     const [newRoutineName, setNewRoutineName] = useState(`Allenamento libero - ${getLocalDateString()}`);
     const [isSavingRoutineLoading, setIsSavingRoutineLoading] = useState(false);
@@ -56,9 +59,12 @@ export const WorkoutReportView: React.FC<WorkoutReportViewProps> = ({
                 onCloseRef.current();
             }
             if (event.key === 'Tab') {
-                const focusable = dialogRef.current?.querySelectorAll<HTMLElement>(
-                    'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-                );
+                const focusable = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>(
+                    'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])'
+                ) ?? []).filter(element => {
+                    const collapsed = element.closest('details:not([open])');
+                    return !collapsed || collapsed.querySelector(':scope > summary') === element;
+                });
                 if (!focusable?.length) return;
                 const first = focusable[0];
                 const last = focusable[focusable.length - 1];
@@ -109,63 +115,45 @@ export const WorkoutReportView: React.FC<WorkoutReportViewProps> = ({
         }
     };
 
-    const report = useMemo(() => {
-        const libraryMap = new Map(library.map(l => [l.id, l]));
-        return computeWorkoutReport(workout, history, libraryMap, undefined, { nutrition });
-    }, [workout, history, library, nutrition]);
-
+    const libraryMap = useMemo(() => new Map(library.map(exercise => [exercise.id, exercise])), [library]);
+    const report = useMemo(() =>
+        computeWorkoutReport(workout, history, libraryMap, undefined, { nutrition }),
+    [workout, history, libraryMap, nutrition]);
+    const points = report.routineVolume;
+    const viewedIndex = viewedSessionId === undefined ? -1 : points?.findIndex(point => point.id === viewedSessionId) ?? -1;
+    const viewedWorkout = viewedIndex >= 0 ? history.find(session => session.id === viewedSessionId) : undefined;
+    const viewedReport = useMemo(() => viewedWorkout
+        ? computeWorkoutReport(viewedWorkout, history, libraryMap, undefined, { nutrition })
+        : report, [viewedWorkout, history, libraryMap, nutrition, report]);
+    const selected = viewedWorkout ? viewedIndex : (points?.length ?? 1) - 1;
+    const displayedWorkout = viewedWorkout ?? workout;
 
     return (
         <div ref={dialogRef} className="workout-report" role="dialog" aria-modal="true" aria-labelledby={titleId}>
             <div className="workout-report-page">
-                {/* Header */}
                 <header className="workout-report-header">
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                        <span className="text-sm text-primary font-bold">Allenamento completato</span>
-                        <h1 id={titleId}>{report.workoutName}</h1>
-                        <p style={{ margin: 0, fontSize: 'var(--font-size-meta)', color: 'var(--text-muted)' }}>
-                            {formatItalianDate(report.date)}
-                        </p>
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '10px' }}>
-                        <div style={{ display: 'flex', gap: '10px' }}>
-                            <span style={{ fontSize: 'var(--font-size-micro)', background: 'var(--surface-light)', padding: '4px 8px', borderRadius: 'var(--radius-control)', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                <Clock size={12} />
-                                {formatDuration(report.durationSeconds)}
-                            </span>
-                            <span style={{ fontSize: 'var(--font-size-micro)', background: 'var(--surface-light)', padding: '4px 8px', borderRadius: 'var(--radius-control)', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                <Layers size={12} />
-                                {countLabel(workout.exercises?.length || 0, 'esercizio', 'esercizi')}
-                            </span>
+                    <div className="workout-report-identity">
+                        <span className="workout-report-status">{viewedWorkout ? 'Report allenamento' : 'Allenamento completato'}</span>
+                        <h1 id={titleId}>{viewedReport.workoutName}</h1>
+                        <p className="workout-report-muted">{formatItalianDate(viewedReport.date)}</p>
+                        <div className="workout-report-meta workout-report-muted">
+                            <span><Clock size={12} aria-hidden="true" />{formatDuration(viewedReport.durationSeconds)}</span>
+                            <span><Layers size={12} aria-hidden="true" />{countLabel(displayedWorkout.exercises.length, 'esercizio', 'esercizi')}</span>
                         </div>
-                        <button 
-                            ref={closeButtonRef}
-                            type="button"
-                            onClick={onClose} 
-                            style={{ 
-                                background: 'transparent', 
-                                border: '1px solid var(--glass-border)', 
-                                color: 'var(--text-muted)', 
-                                cursor: 'pointer', 
-                                padding: '8px', 
-                                borderRadius: 'var(--radius-control)', 
-                                display: 'flex', 
-                                alignItems: 'center', 
-                                justifyContent: 'center',
-                                minWidth: '44px',
-                                minHeight: '44px'
-                            }}
-                            aria-label="Chiudi"
-                        >
-                            <X size={24} />
-                        </button>
                     </div>
+                    <button ref={closeButtonRef} className="btn workout-report-x" type="button" onClick={onClose} aria-label="Chiudi">
+                        <X size={24} aria-hidden="true" />
+                    </button>
                 </header>
 
-                {saveStatus}
+                {saveStatus && <div className="workout-report-save-status">
+                    {viewedWorkout && <p className="workout-report-muted">Allenamento appena concluso</p>}
+                    {saveStatus}
+                </div>}
 
-                {/* Content */}
-                <WorkoutReportContent workout={workout} report={report} titleId={titleId} />
+                <WorkoutReportContent workout={displayedWorkout} report={viewedReport} titleId={titleId}
+                    routineTrend={points && <WorkoutRoutineTrend points={points} selected={selected} titleId={`${titleId}-volume`}
+                        onSelect={index => setViewedSessionId(index === points.length - 1 ? undefined : points[index].id)} />} />
 
                 {/* Footer */}
                 <footer className="workout-report-footer">

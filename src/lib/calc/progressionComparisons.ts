@@ -33,6 +33,7 @@ function exposureStructurePalette(exposure: NormalizedExposure): string[] {
 export function compareExposureCompatibility(
     current: NormalizedExposure,
     previous: NormalizedExposure,
+    requireRir = true,
 ): ExposureComparison {
     const reasons: string[] = [];
     if (current.exId !== previous.exId) return { level: 'none', reasons: ['Esercizio diverso.'] };
@@ -102,7 +103,7 @@ export function compareExposureCompatibility(
     ) {
         reasons.push('Manca il carico in almeno uno dei due allenamenti.');
     }
-    if (current.trackingType === 'weight_reps' && (currentRef.rir === undefined || previousRef.rir === undefined)) {
+    if (requireRir && current.trackingType === 'weight_reps' && (currentRef.rir === undefined || previousRef.rir === undefined)) {
         reasons.push('RIR non segnato in almeno uno dei due allenamenti.');
     }
     return { level: reasons.length ? 'medium' : 'high', reasons };

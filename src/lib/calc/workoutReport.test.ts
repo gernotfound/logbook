@@ -63,6 +63,37 @@ describe('workout report', () => {
         expect(work(result)).toEqual([[990, 900, 10, 10, true]]);
     });
 
+    it('compares the real previous session, retains four points and separates a changed routine session', () => {
+        const first = session('first', '2026-09-01', ['ex-bench', '30', '10']);
+        const second = session('second', '2026-09-08', ['ex-bench', '35', '10']);
+        const changed = session('changed', '2026-09-15', ['ex-squat', '30', '10']);
+        const fourth = session('fourth', '2026-09-22', ['ex-bench', '40', '10']);
+        const current = session('current', '2026-09-29', ['ex-bench', '40', '11']);
+        const other = { ...session('other', '2026-09-28', ['ex-bench', '200', '10']), routineId: 'other-routine' };
+        const future = session('future', '2026-09-30', ['ex-bench', '250', '10']);
+
+        expect(report(current, future, fourth, other, second, current, changed, first).routineVolume).toEqual([
+            { id: 'second', date: second.date, volume: 350, previousVolume: 300, comparison: 'comparable',
+                changes: { higher: 1, unchanged: 0, lower: 0 } },
+            { id: 'changed', date: changed.date, volume: 500, comparison: 'different' },
+            { id: 'fourth', date: fourth.date, volume: 400, comparison: 'different' },
+            { id: 'current', date: current.date, volume: 440, previousVolume: 400, comparison: 'comparable',
+                changes: { higher: 1, unchanged: 0, lower: 0 } },
+        ]);
+    });
+
+    it('keeps an incomplete preceding workout in the timeline without comparing across it', () => {
+        const before = session('before', '2026-09-01', ['ex-bench', '50', '10']);
+        const incomplete = session('incomplete', '2026-09-08', ['ex-bench', '', '10']);
+        const current = session('current', '2026-09-15', ['ex-bench', '60', '10']);
+        expect(report(current, before, incomplete).routineVolume).toMatchObject([
+            { id: 'before', volume: 500, comparison: 'first' },
+            { id: 'incomplete', volume: null, comparison: 'incomplete' },
+            { id: 'current', volume: 600, comparison: 'incomplete' },
+        ]);
+        expect(report({ ...current, routineId: undefined }, before, incomplete).routineVolume).toBeUndefined();
+    });
+
     it('uses the same edited historical duration as the density progression input', () => {
         const workout: WorkoutSession = {
             id: 'duration-1', date: '2026-09-24', routineId: 'r-duration',
