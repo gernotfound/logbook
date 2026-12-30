@@ -1,5 +1,6 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test } from '../fixtures';
-import { mountKindePlanning, openKindeAccountArchive, withKindeReplicaDevices } from './kindeReplicaFixture';
+import { buildClient, mountKindePlanning, openKindeAccountArchive, withKindeReplicaDevices } from './kindeReplicaFixture';
 
 test('recovers changes to Kinde history without replacing the current workout', async ({ browser }) => {
     await withKindeReplicaDevices(browser, async ({ first, second, receipts, allowFirstCommit }) => {
@@ -56,6 +57,18 @@ test('reviews four sessions of the same routine from the account workout report'
     test.setTimeout(60_000);
     await withKindeReplicaDevices(browser, async ({ first, second, receipts, allowFirstCommit }) => {
         await first.setViewportSize({ width: 390, height: 844 });
+        // The small planning fixture omits the PWA shell's appearance and global styles.
+        const [appearance, { css }] = await Promise.all([
+            readFile(new URL('../../public/appearance.css', import.meta.url), 'utf8'),
+            buildClient('account-app'),
+        ]);
+        await first.addStyleTag({ content: appearance + '\n' + css });
+        await first.evaluate(() => {
+            const viewport = document.createElement('meta');
+            viewport.name = 'viewport';
+            viewport.content = 'width=device-width, initial-scale=1';
+            document.head.append(viewport);
+        });
         await first.emulateMedia({ reducedMotion: 'reduce' });
         const result = await second.evaluate(() => {
             const names = ['Goblet squat', 'Chest press', 'Lat machine', 'Leg curl', 'Rematore al cavo', 'Shoulder press'];
@@ -101,6 +114,7 @@ test('reviews four sessions of the same routine from the account workout report'
         await expect(series.getByRole('cell', { name: '20 kg × 10' })).toHaveCount(3);
         await exercise.locator('summary').click();
         if (process.env.LOGBOOK_E2E_CAPTURE_SURFACES === '1') {
+            await dialog.evaluate(element => { element.scrollTop = 0; });
             await testInfo.attach('workout-report-mobile', { body: await dialog.screenshot(), contentType: 'image/png' });
             await first.setViewportSize({ width: 1280, height: 900 });
             await testInfo.attach('workout-report-desktop', { body: await dialog.screenshot(), contentType: 'image/png' });
