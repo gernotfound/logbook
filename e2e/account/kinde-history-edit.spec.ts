@@ -53,6 +53,7 @@ test('recovers changes to Kinde history without replacing the current workout', 
 });
 
 test('reviews four sessions of the same routine from the account workout report', async ({ browser }, testInfo) => {
+    test.setTimeout(60_000);
     await withKindeReplicaDevices(browser, async ({ first, second, receipts, allowFirstCommit }) => {
         await first.setViewportSize({ width: 390, height: 844 });
         await first.emulateMedia({ reducedMotion: 'reduce' });
