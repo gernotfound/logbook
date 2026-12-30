@@ -70,7 +70,7 @@ test('reviews four sessions of the same routine from the account workout report'
                     type: 'history.upsert' as const, workout: {
                         id: `report-session-${i}`, date: `2026-12-${String(8 + 7 * i).padStart(2, '0')}`,
                         routineId: 'report-full-body', routineName: 'Full body',
-                        exercises: loads.map((kg, j) => ({ exId: `report-${j}`, sessionNote: '',
+                        exercises: loads.map((kg, j) => ({ id: `report-exercise-${i}-${j}`, exId: `report-${j}`, sessionNote: '',
                             sets: [1, 2, 3].map(set => ({ id: `report-${i}-${j}-${set}`, kg: String(kg), reps: '10' })) })),
                     },
                 })),
