@@ -41,7 +41,7 @@ export function WorkoutExerciseComparisons({ comparisons, formatKg }: WorkoutExe
                     ? currentWeight - previousWeight : undefined;
                 const weightLabel = (value: number) => `${formatDecimal(value)} kg`;
                 const shortComparison = delta !== undefined
-                    ? `${formatDecimal(previousWeight!)} → ${weightLabel(currentWeight!)} · ${comparableReps} rip.`
+                    ? `${formatDecimal(previousWeight!)} → ${weightLabel(currentWeight!)} × ${comparableReps}`
                     : formatProgressionReference(current);
 
                 return (

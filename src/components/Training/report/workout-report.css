@@ -67,7 +67,7 @@
 .workout-report-exercise-list { min-width: 0; }
 .workout-report-exercise-list > h2 { margin-bottom: .5rem; }
 .workout-exercise-detail + .workout-exercise-detail { margin-top: .25rem; }
-.workout-exercise-summary.disclosure-summary { display: grid; grid-template-columns: minmax(0, 1fr) min(17%, 4.5rem) min(27%, 5rem) auto; gap: .5rem; align-items: center; }
+.workout-exercise-summary.disclosure-summary { display: grid; grid-template-columns: minmax(0, 1fr) min(16%, 4.5rem) min(25%, 5rem) auto; gap: .375rem; align-items: center; padding-inline: .5rem; }
 .workout-exercise-summary > span { min-width: 0; overflow-wrap: anywhere; }
 .workout-exercise-summary > span:first-child > span { display: block; }
 .workout-exercise-summary > span:nth-child(3) { text-align: end; font-size: var(--font-size-meta); }

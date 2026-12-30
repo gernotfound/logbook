@@ -119,7 +119,7 @@ describe('workout report presentation', () => {
         expect(screen.getByText('Report allenamento')).toBeTruthy();
 
         fireEvent.click(within(dates).getByRole('button', { name: /29\/12\/2026/ }));
-        const summary = screen.getByText('18 → 20 kg · 10 rip.').closest('summary')!;
+        const summary = screen.getByText('18 → 20 kg × 10').closest('summary')!;
         const disclosure = summary.parentElement! as HTMLDetailsElement;
         disclosure.open = true;
         const table = within(disclosure).getByRole('table', { name: 'Serie registrate' });

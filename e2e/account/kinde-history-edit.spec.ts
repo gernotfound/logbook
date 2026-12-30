@@ -115,7 +115,7 @@ test('reviews four sessions of the same routine from the account workout report'
         await firstSession.click();
         await expect(dialog.getByText('Prima seduta della scheda')).toBeVisible();
         await current.click();
-        const exercise = dialog.locator('details').filter({ has: dialog.locator('summary').filter({ hasText: 'Goblet squat' }) });
+        const exercise = dialog.locator('.workout-exercise-detail').filter({ hasText: 'Goblet squat' });
         await exercise.locator('summary').click();
         const series = exercise.getByRole('table', { name: 'Serie registrate' });
         await expect(series.getByRole('cell', { name: '20 kg × 10' })).toHaveCount(3);
