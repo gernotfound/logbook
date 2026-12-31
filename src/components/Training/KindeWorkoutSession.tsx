@@ -7,7 +7,7 @@ import { useWakeLock } from '../../hooks/useWakeLock';
 import { useKindeLocalWorkout } from '../../hooks/workout/useKindeLocalWorkout';
 import { useWorkoutSetMutations } from '../../hooks/workout/useWorkoutSetMutations';
 import { KindeDraftDiscarded } from '../../lib/auth/kindeCandidateCatalogDraft';
-import type { KindeWorkoutEdit, StoredWorkout } from '../../lib/auth/kindeCandidateWorkoutDraft';
+import { KindeWorkoutDraftConflict, type KindeWorkoutEdit, type StoredWorkout } from '../../lib/auth/kindeCandidateWorkoutDraft';
 import {
     adoptAccountWorkout, finishKindeWorkout, hasStoredKindeWorkout, prepareKindeWorkout, readKindeLocalDiary, startKindeWorkout,
     type KindeWorkoutOrigin,
@@ -81,7 +81,7 @@ export function KindeWorkoutSession({ phase, host, startOnWorkout = true, busy =
     const showAlert = useDialogStore(store => store.showAlert);
     const [error, setError] = useState<string | null>(null);
     const [completedReport, setReport] = useState<{ workout: WorkoutSession; grant: KindeWorkoutGrant } | null>(null);
-    const [deliveryFailed, setDeliveryFailed] = useState(false);
+    const [deliveryFailed, setDeliveryFailed] = useState<false | 'conflict' | 'failed'>(false);
     const [deliveryRetry, setDeliveryRetry] = useState(0);
     const delivering = useRef(false);
     const deliveredId = useRef<string | undefined>(undefined);
@@ -157,7 +157,7 @@ export function KindeWorkoutSession({ phase, host, startOnWorkout = true, busy =
                 deliveredId.current = finished.workout.id;
             } catch (reason) {
                 if (reason instanceof KindeDraftDiscarded) deliveredId.current = finished.workout.id;
-                else setDeliveryFailed(true);
+                else setDeliveryFailed(reason instanceof KindeWorkoutDraftConflict ? 'conflict' : 'failed');
             } finally {
                 delivering.current = false;
             }
@@ -323,8 +323,10 @@ export function KindeWorkoutSession({ phase, host, startOnWorkout = true, busy =
     };
 
     const pendingDelivery = finished && <div className="workout-save-status">
-        <p role="status">{finished.closure?.kind === 'delete'
-            ? `Allenamento eliminato da questo dispositivo, non ancora dall’account. L’eliminazione parte da sola ${online ? 'appena il diario online risponde' : 'quando torna la rete'}.`
+        <p role="status">{deliveryFailed === 'conflict'
+            ? 'Nello storico c’è una versione diversa di questo allenamento. Questa copia resta sul dispositivo.'
+            : finished.closure?.kind === 'delete'
+                ? `Allenamento eliminato da questo dispositivo, non ancora dall’account. L’eliminazione parte da sola ${online ? 'appena il diario online risponde' : 'quando torna la rete'}.`
             : deliveryFailed
                 ? 'Allenamento non ancora salvato online: l’invio non è riuscito. È conservato su questo dispositivo.'
                 : ready || (online && (!stalled || (reopenAttempt === 0 && !limited))) ? 'Salvataggio dell’allenamento in corso…'

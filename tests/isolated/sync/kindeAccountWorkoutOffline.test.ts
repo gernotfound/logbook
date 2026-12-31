@@ -6,7 +6,7 @@ import { issueVerifiedSession } from '../../../cloudflare/auth/session-issuer.mj
 import { createCloudKeyHttpFixture } from '../../cloudflare/cloud-key-http-fixture.mjs';
 import { KindeDraftDiscarded } from '../../../src/lib/auth/kindeCandidateCatalogDraft';
 import { openKindeOnlineFitnessRealm, type KindeCandidateFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
-import type { StoredWorkout } from '../../../src/lib/auth/kindeCandidateWorkoutDraft';
+import { KindeWorkoutDraftConflict, type StoredWorkout } from '../../../src/lib/auth/kindeCandidateWorkoutDraft';
 import {
     adoptAccountWorkout, finishKindeWorkout, hasStoredKindeWorkout, KindeLocalWorkoutUnreadableError, openKindeLocalWorkout,
     prepareKindeWorkout, readKindeLocalDiary, startKindeWorkout,
@@ -127,6 +127,26 @@ describe('account workout kept on the device', () => {
             expect(localStorage.getItem(slot)).toBeNull();
         });
         expect(receipts(fixture)).toBe(2);
+    }));
+
+    it.each([false, true])('keeps the encrypted workout when history diverges (editor already open: %s)', opened => account(async fixture => {
+        const { workout } = await train(fixture, stored => ({ ...stored, workout: {
+            ...stored.workout, moodRating: 5,
+        } }));
+        const copy = localStorage.getItem(slot);
+        expect(copy).toMatch(/^tlb-sealed:v1:/);
+        const existing = { ...workout, moodRating: 2 };
+        await withRealm(fixture, async realm => {
+            const draft = opened ? await realm.openWorkoutDraft() : null;
+            await realm.submit({ type: 'history.upsert', workout: existing });
+            const count = receipts(fixture);
+            if (draft) await expect(realm.saveWorkoutDraft(draft)).rejects.toThrow();
+            await expect(deliver(realm)).rejects.toBeInstanceOf(KindeWorkoutDraftConflict);
+            expect(localStorage.getItem(slot) === copy).toBe(true);
+            expect(realm.snapshot()?.data.history).toMatchObject([{ id: workout.id, moodRating: 2 }]);
+            expect(receipts(fixture)).toBe(count);
+            await onDevice(fixture, device => { expect(device.read()?.workout.moodRating).toBe(5); });
+        });
     }));
 
     it('does not send a workout still in progress', () => account(async fixture => {
