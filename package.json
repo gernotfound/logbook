@@ -80,7 +80,7 @@
     "zustand": "^5.1.1"
   },
   "overrides": {
-    "minimatch": "11.0.10",
+    "minimatch": "11.0.25",
     "source-map-js": "1.2.2",
     "qs": "6.16.1",
     "picomatch": "file:vendor/picomatch",
