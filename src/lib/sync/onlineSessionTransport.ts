@@ -1,4 +1,5 @@
 import { KindeCandidateBoundaryError, KindeCandidateIncompleteBodyError, readKindeCandidateJson } from '../auth/kindeCandidateClient';
+import { botResponseSignal } from '../botChallenge';
 import {
     OnlineDeliveryUnavailableError, type OnlineSessionTransport, type OnlineSessionRefreshTransport,
 } from './onlineSessionLocal';
@@ -28,16 +29,17 @@ export function createOnlineSessionTransport(send: typeof fetch = fetch): Online
             }
             throw new KindeCandidateBoundaryError(response.status);
         }
+        const bodySignal = botResponseSignal(response, signal);
         try {
-            const result = await readKindeCandidateJson(response, signal, route === 'page'
+            const result = await readKindeCandidateJson(response, bodySignal, route === 'page'
                 ? { maxBytes: 8 * 950_000 + 16_384, maxChunks: 32_768 }
                 : { maxBytes: 16_384, maxChunks: 256 });
-            signal.throwIfAborted();
+            bodySignal.throwIfAborted();
             return result;
         } catch (error) {
             // A 200 whose body never arrived intact can hide a committed save.
             // It stays delivery uncertainty. A boundary refusal stays a refusal.
-            if (signal.aborted || error instanceof KindeCandidateIncompleteBodyError) {
+            if (bodySignal.aborted || error instanceof KindeCandidateIncompleteBodyError) {
                 throw new OnlineDeliveryUnavailableError();
             }
             if (error instanceof KindeCandidateBoundaryError) throw error;

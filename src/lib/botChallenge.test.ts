@@ -69,10 +69,23 @@ describe('withBotChallenge', () => {
       }));
     const request = withBotChallenge(send, async () => {})('/v1/consent/status', { method: 'POST', signal: limit.signal });
     await vi.waitFor(() => { expect(send).toHaveBeenCalledTimes(2); });
-    limit.abort();
+    limit.abort(new DOMException('First deadline', 'TimeoutError'));
     answer(saved);
     await expect(request).resolves.toBe(saved);
     expect(send.mock.calls[1]?.[1]).toMatchObject({ method: 'POST', signal: expect.any(AbortSignal) });
+  });
+
+  it('cancels the repeated request when the caller explicitly aborts it', async () => {
+    const caller = new AbortController();
+    const send = vi.fn<typeof fetch>().mockResolvedValueOnce(challenge())
+      .mockImplementationOnce((_, init) => new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+      }));
+    const result = withBotChallenge(send, async () => {})('/api/auth/session', { signal: caller.signal });
+    const outcome = expect(result).rejects.toBeInstanceOf(TypeError);
+    await vi.waitFor(() => { expect(send).toHaveBeenCalledTimes(2); });
+    caller.abort();
+    await outcome;
   });
 
   it('shares one widget between parallel requests and removes it', async () => {
