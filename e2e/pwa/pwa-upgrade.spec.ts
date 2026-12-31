@@ -177,6 +177,9 @@ test('network release detects a stale signed-out tab even after another tab acti
       (await navigator.serviceWorker.getRegistration())?.waiting === null)).toBe(true);
     await expect(page.locator('html')).toHaveAttribute('data-upgrade-realm', 'previous');
   } finally { releaseWorkerScript(); }
+  // The download is intentionally throttled. Start the navigation assertions
+  // after the real worker has reported that it stored every precache entry.
+  await expect.poll(() => percentages.at(-1), { timeout: 30_000 }).toBe(100);
   await expect.poll(async () => ({
     oldDocument: await page.locator('html').getAttribute('data-upgrade-realm'),
     updateErrors: await page.locator('.reload-prompt-toast p[role="alert"]').allTextContents(),
