@@ -8,10 +8,10 @@ import type { LegalConsent, CachedGlobalCatalog } from '../../types';
 import { readGuestKindeAccountEscrow, releaseCompletedGuestKindeEscrowData } from './guestKindeAccountEscrowRepository';
 import { withGuestLifecycleLock } from './guestLifecycleLock';
 import { assertGuestKindeTransferredSourceSettled } from './guestKindeSourceCiphertext';
-import { readBrowserValueStrict } from './browserStorage';
+import { readBrowserValueStrict, removeBrowserValue } from './browserStorage';
 import { newOnlineDraftLedger, settleOnlineDraftAttempt, newOnlineAttemptId } from './onlineDraftAttempt';
 import { discardUnsentDraftsOfReplacedSession } from './replacedSessionDrafts';
-import { ACTIVE_WORKOUT_DRAFT } from './deviceStorageKeys';
+import { ACTIVE_WORKOUT_DRAFT, deviceKey, SIGN_OUT_PRESERVED_COPY } from './deviceStorageKeys';
 import {
     int, positive, generation, path, sealed, checkOnline, checkCurrent, fail, MAX_ONLINE_CIPHERTEXT_BYTES,
     validatedBusiness, withOnlineSaveLock, checkAccountKey, parseArchive, closureLedger, readOnlineLocalArchive,
@@ -106,6 +106,9 @@ export function refreshOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, 
             || before.revision >= Number.MAX_SAFE_INTEGER)) fail();
         const pending = before?.pending;
         const sessionReplaced = !!before && before.sessionWitness !== scope.sessionWitness;
+        const preservedKey = deviceKey(SIGN_OUT_PRESERVED_COPY, scope.owner);
+        const preservedWitness = sessionReplaced ? readBrowserValueStrict(preservedKey) : null;
+        const keepSignedOutCopy = preservedWitness !== null && preservedWitness === before?.sessionWitness;
         let unsent = before?.unsent;
         let proof: ReturnType<typeof verifyResult> | undefined;
         if (pending) {
@@ -137,7 +140,10 @@ export function refreshOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, 
         }
         // A confirmed receipt remains visible via the new snapshot. Only old
         // uncommitted workout edits are prevented from becoming a fresh write.
-        if (unsent?.workoutSessionWitness && unsent.workoutSessionWitness !== scope.sessionWitness) unsent = undefined;
+        if (unsent?.workoutSessionWitness && unsent.workoutSessionWitness !== scope.sessionWitness) {
+            unsent = keepSignedOutCopy && unsent.workoutSessionWitness === preservedWitness
+                ? { ...unsent, workoutSessionWitness: scope.sessionWitness } : undefined;
+        }
         const snapshot = await readCompleteOnlineSnapshot(scope, accountKey, transport);
         validateSnapshot(snapshot);
         if (snapshot.revision < (before?.serverRevision ?? 0)
@@ -159,7 +165,7 @@ export function refreshOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, 
         // or that its target is still safe to clear in the new generation.
         const draftAttempts = before && before.recoveryGeneration !== scope.recoveryGeneration && settledAttempts
             ? { ...settledAttempts, archiveId: newOnlineAttemptId() } : settledAttempts;
-        if (sessionReplaced) {
+        if (sessionReplaced && !keepSignedOutCopy) {
             await discardUnsentDraftsOfReplacedSession({
                 owner: scope.owner,
                 consentRevision: scope.consentRevision,
@@ -176,6 +182,7 @@ export function refreshOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, 
             ...(closedWorkoutIds.length ? { closedWorkoutIds } : {}),
         }, scope.owner));
         checkCurrent(scope);
+        if (keepSignedOutCopy && readBrowserValueStrict(preservedKey) === preservedWitness) removeBrowserValue(preservedKey);
         return 'ready';
     });
 }

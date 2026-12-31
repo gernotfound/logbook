@@ -12,6 +12,7 @@ export const protectedDeviceKey = (name: string, owner = storageOwner()) => {
 /** Session witness and deadline of the last verified access: no workout or health data. */
 export const WORKOUT_GRANT_NAME = 'workout-offline-grant';
 export const ACTIVE_WORKOUT_DRAFT = 'draft:active-workout';
+export const SIGN_OUT_PRESERVED_COPY = 'sign-out-preserved-copy';
 
 // Shared inventory of account catalog/editor records. These keys are raw
 // recovery evidence; their inclusion does not grant portable restore.

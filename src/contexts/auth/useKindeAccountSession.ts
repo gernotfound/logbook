@@ -55,7 +55,7 @@ export function useKindeAccountSession({
     });
     const [busy, setBusy] = useState(false);
     const askingToLeave = useRef(false);
-    const copyRemoved = useRef(false);
+    const signOutCopy = useRef<'removed' | 'still-here' | null>(null);
     const published = useRef(view);
     const mounted = useRef(false);
     const busyRef = useRef(false);
@@ -107,20 +107,21 @@ export function useKindeAccountSession({
             // Before any answer about who is signed in, see settleKindeSignOut.
             const signOutRequest = hasKindeSignOutRequest() ? await observeKindeSignOutRequest() : null;
             if (!current()) return;
-            const settleSignOut = async (signedInUid: string | null) => {
+            const settleSignOut = async (signedInUid: string | null, preserveOnChange = true) => {
                 if (!signOutRequest) return null;
                 const { settleKindeSignOut } = await import('../../lib/auth/kindeSignOut');
-                return settleKindeSignOut(signOutRequest, signedInUid, session.stillCurrent);
+                return settleKindeSignOut(signOutRequest, signedInUid, session.stillCurrent, preserveOnChange);
             };
             const publishSignedOut = async (sessionEnded: boolean, superseded?: string) => {
                 const cleanup = superseded && session.csrfToken
                     ? await prepareSupersededWorkoutCleanup(session.csrfToken, superseded, session.stillCurrent).catch(() => null) : null;
-                const settled = await settleSignOut(null).catch(() => 'failed' as const);
+                const settled = await settleSignOut(null, !superseded).catch(() => 'failed' as const);
                 if (!session.stillCurrent()) return;
-                const removed = copyRemoved.current || settled === 'removed';
-                copyRemoved.current = false;
+                const accountCopy = settled === 'removed' ? 'removed' : signOutCopy.current
+                    ?? (settled === 'failed' || settled === 'kept' ? 'still-here' : null);
+                signOutCopy.current = null;
                 publish({ phase: 'signed-out', generation: token, sessionEnded,
-                    ...(removed ? { accountCopy: 'removed' } : settled === 'failed' ? { accountCopy: 'still-here' } : {}) });
+                    ...(accountCopy && { accountCopy }) });
                 // Publishing closes local editor leases. Wait for the workout
                 // lock only after that transition, under the same denied cookie.
                 if (cleanup) {
@@ -169,7 +170,7 @@ export function useKindeAccountSession({
             }
             if (session.csrfToken === null) throw new KindeCandidateBoundaryError();
             const principal = identity.principal;
-            copyRemoved.current = false;
+            signOutCopy.current = null;
             if (signOutRequest) {
                 await settleSignOut(principal.uid);
                 if (!current()) return;
@@ -644,7 +645,7 @@ export function useKindeAccountSession({
         if (!('principal' in view) || !canAct() || askingToLeave.current) return;
         const { uid } = view.principal;
         askingToLeave.current = true;
-        let choice: 'remove' | 'keep' | null;
+        let choice: import('./confirmKindeSignOut').KindeSignOutChoice;
         try {
             const { confirmKindeSignOut } = await import('./confirmKindeSignOut');
             choice = await confirmKindeSignOut(uid, viewIsCurrent);
@@ -669,9 +670,9 @@ export function useKindeAccountSession({
             const revoke = () => revokeKindeCandidateSession({ stillCurrent: viewIsCurrent, expectedCsrfToken });
             if (choice === 'keep') { await revoke(); return; }
             const { signOutAndRemoveAccountCopy } = await import('../../lib/auth/kindeSignOut');
-            copyRemoved.current = await signOutAndRemoveAccountCopy({
-                uid, revoke, stillCurrent: () => viewIsCurrent() && session.stillCurrent(),
-            });
+            signOutCopy.current = await signOutAndRemoveAccountCopy({
+                uid, copyProof: choice.copyProof, revoke, stillCurrent: () => viewIsCurrent() && session.stillCurrent(),
+            }) ? 'removed' : 'still-here';
         });
         if (completed && viewIsCurrent()) await refresh();
     };

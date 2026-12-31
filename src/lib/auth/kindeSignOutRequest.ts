@@ -6,14 +6,16 @@ import { KindeCandidateBoundaryError } from './kindeCandidateClient';
  * the request left here by the person who pressed the button authorizes it.
  * The request survives a lost answer and a closed app until it is settled. */
 export const KINDE_SIGN_OUT_REQUEST = 'logbook:kinde:sign-out-request:v1';
-const REQUEST = /^(k_[A-Za-z0-9_-]{43}):[a-f0-9]{32}$/;
+const REQUEST = /^(k_[A-Za-z0-9_-]{43}):[a-f0-9]{32}(?::([a-f0-9]{64})(?::(checked))?)?$/;
 
-export type SignOutRequest = Readonly<{ uid: string; raw: string }>;
+export type SignOutRequest = Readonly<{ uid: string; raw: string; copyProof?: string; checked?: true }>;
 
 export function readKindeSignOutRequest(): SignOutRequest | null {
     const raw = readBrowserValueStrict(KINDE_SIGN_OUT_REQUEST);
-    const uid = raw === null ? undefined : REQUEST.exec(raw)?.[1];
-    return raw !== null && uid !== undefined ? { uid, raw } : null;
+    const parsed = raw === null ? null : REQUEST.exec(raw);
+    if (raw === null || !parsed?.[1]) return null;
+    const [, uid, copyProof, checked] = parsed;
+    return { uid: uid!, raw, ...(copyProof && { copyProof }), ...(checked && { checked: true }) };
 }
 
 export function hasKindeSignOutRequest(): boolean {
