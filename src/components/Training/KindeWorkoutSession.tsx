@@ -12,7 +12,7 @@ import {
     adoptAccountWorkout, finishKindeWorkout, hasStoredKindeWorkout, prepareKindeWorkout, readKindeLocalDiary, startKindeWorkout,
     type KindeWorkoutOrigin,
 } from '../../lib/auth/kindeLocalWorkout';
-import { forgetKindeWorkoutGrants } from '../../lib/auth/kindeWorkoutGrant';
+import { forgetKindeWorkoutGrants, type KindeWorkoutGrant } from '../../lib/auth/kindeWorkoutGrant';
 import { routineFromWorkout } from '../../lib/calc/routineFromWorkout';
 import { generateId } from '../../lib/utils/date';
 import { isWorkoutClockAnomalyError, resetWorkoutClockGuard } from '../../lib/workoutClockGuard';
@@ -80,7 +80,7 @@ export function KindeWorkoutSession({ phase, host, startOnWorkout = true, busy =
     const showConfirm = useDialogStore(store => store.showConfirm);
     const showAlert = useDialogStore(store => store.showAlert);
     const [error, setError] = useState<string | null>(null);
-    const [report, setReport] = useState<WorkoutSession | null>(null);
+    const [completedReport, setReport] = useState<{ workout: WorkoutSession; grant: KindeWorkoutGrant } | null>(null);
     const [deliveryFailed, setDeliveryFailed] = useState(false);
     const [deliveryRetry, setDeliveryRetry] = useState(0);
     const delivering = useRef(false);
@@ -97,16 +97,23 @@ export function KindeWorkoutSession({ phase, host, startOnWorkout = true, busy =
     const [known, setKnown] = useState<{ owner: string; data: UserData } | null>(null);
     if (snapshot && known?.data !== snapshot.data) setKnown({ owner: snapshot.owner, data: snapshot.data });
     if (refused && known) setKnown(null);
-    if (refused && report) setReport(null);
-    const grant = 'grant' in local ? local.grant : null;
+    const localGrant = 'grant' in local ? local.grant : null;
+    const grant = localGrant?.isCurrent() && (!snapshot || snapshot.owner === localGrant.owner) ? localGrant : null;
     const data = snapshot?.data ?? (known && known.owner === grant?.owner ? known.data : null);
+    const reportGrant = completedReport?.grant;
+    // The report remains visible during a recheck only under the grant that finished it.
+    const report = !refused && completedReport && reportGrant?.isCurrent()
+        && (!snapshot || snapshot.owner === reportGrant.owner)
+        && (!grant || (grant.owner === reportGrant.owner && grant.sessionWitness === reportGrant.sessionWitness))
+        ? completedReport.workout : null;
+    if (completedReport && !report) setReport(null);
 
     useEffect(() => {
         if (refused) {
             forgetKindeWorkoutGrants();
             void close();
         } else void open();
-    }, [refused, ready, disconnected, open, close]);
+    }, [refused, ready, snapshot?.owner, disconnected, open, close]);
 
     // Restarted without a verified diary: exercises, routines and history come from the encrypted copy.
     const needsLocalDiary = !data && grant !== null && !ready && (local.kind === 'open' || disconnected);
@@ -127,11 +134,12 @@ export function KindeWorkoutSession({ phase, host, startOnWorkout = true, busy =
         });
     }, [accountWorkout, grant, begin]);
 
-    const finished = local.kind === 'finished' ? local.stored : null;
+    const finished = local.kind === 'finished' && grant ? local.stored : null;
     useEffect(() => {
-        if (!finished || !ready || !host || deliveryFailed || delivering.current) return;
+        if (!finished || !grant || !ready || !host || deliveryFailed || delivering.current) return;
         const realm = host.realm();
-        if (!realm.captureEditWitness()?.isCurrent()) {
+        const witness = realm.captureEditWitness();
+        if (witness?.owner !== grant.owner || !witness.isCurrent()) {
             // Another editor is opening its own copy.
             const timer = window.setTimeout(() => setDeliveryRetry(value => value + 1), DELIVERY_RETRY_MS);
             return () => window.clearTimeout(timer);
@@ -139,7 +147,13 @@ export function KindeWorkoutSession({ phase, host, startOnWorkout = true, busy =
         delivering.current = true;
         void inTurn(async () => {
             try {
-                await realm.saveWorkoutDraft(await realm.openWorkoutDraft());
+                if (!grant.isCurrent() || !witness.isCurrent()) return;
+                const draft = await realm.openWorkoutDraft();
+                if (!grant.isCurrent() || !witness.isCurrent()) {
+                    draft.close();
+                    return;
+                }
+                await realm.saveWorkoutDraft(draft);
                 deliveredId.current = finished.workout.id;
             } catch (reason) {
                 if (reason instanceof KindeDraftDiscarded) deliveredId.current = finished.workout.id;
@@ -148,9 +162,9 @@ export function KindeWorkoutSession({ phase, host, startOnWorkout = true, busy =
                 delivering.current = false;
             }
         }).then(open, ignore);
-    }, [finished, ready, host, deliveryFailed, deliveryRetry, inTurn, open]);
+    }, [finished, grant, ready, host, deliveryFailed, deliveryRetry, inTurn, open]);
 
-    const running = local.kind === 'open' && grant!.isCurrent() ? local.stored : null;
+    const running = local.kind === 'open' && grant ? local.stored : null;
     // From the start to the save or the deletion, whichever page is on screen.
     useWakeLock(Boolean(running?.workout.globalStartTime));
     // Follow the diary while it is open; keep its last answer while it is verified again.
@@ -265,11 +279,11 @@ export function KindeWorkoutSession({ phase, host, startOnWorkout = true, busy =
     };
     const complete = (endedAt: number) => run(async () => {
         if (persistenceBlocked.current) throw new Error('La bozza sul dispositivo deve essere verificata prima della fine.');
-        const stored = await finish((current, { serverNow }) => finishKindeWorkout(current, endedAt, serverNow()));
-        setReport(stored?.workout ?? null);
+        const completed = await finish((current, { serverNow }) => finishKindeWorkout(current, endedAt, serverNow()));
+        setReport(completed && { workout: completed.stored.workout, grant: completed.grant });
         // The report keeps the screen while the diary is verified again.
         setWanted(true);
-        resetWorkoutClockGuard(stored?.workout.id);
+        resetWorkoutClockGuard(completed?.stored.workout.id);
     }, 'L’allenamento è ancora aperto: non è stato possibile terminarlo. È salvato su questo dispositivo: riprova.');
     const giveUp = () => run(async () => {
         if (grant && await showConfirm('Eliminare dal dispositivo l’allenamento non salvato online? Non si potrà recuperare.')) {
@@ -301,7 +315,10 @@ export function KindeWorkoutSession({ phase, host, startOnWorkout = true, busy =
     };
     const saveReportAsRoutine = async (name: string) => {
         const realm = host?.realm();
-        if (!report || !realm?.captureEditWitness()?.isCurrent()) throw new Error('Archivio non disponibile.');
+        const witness = realm?.captureEditWitness();
+        if (!realm || !report || !reportGrant?.isCurrent() || witness?.owner !== reportGrant.owner || !witness.isCurrent()) {
+            throw new Error('Archivio non disponibile.');
+        }
         await realm.submit({ type: 'routine.create', routine: routineFromWorkout(report, generateId('r'), name) });
     };
 

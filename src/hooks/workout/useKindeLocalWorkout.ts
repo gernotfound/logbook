@@ -122,7 +122,7 @@ export function useKindeLocalWorkout() {
         if (!stored) current.slot.discard();
         await release();
         setState(stored ? { kind: 'finished', grant: current.grant, stored } : { kind: 'empty', grant: current.grant });
-        return stored;
+        return stored ? { stored, grant: current.grant } : null;
     }), [inTurn, open, release]);
 
     /** The person gives up a copy that cannot be read or delivered. */
