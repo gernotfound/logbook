@@ -503,11 +503,11 @@ export async function openKindeOnlineFitnessRealm({
         if (foregroundCheck && !await foregroundCheck) throw new KindeCandidateBoundaryError();
         const active = Object.values(drafts).find(draft => draft.handle === handle);
         if (busy || !visible || !viewPermitted() || !active) throw new KindeCandidateBoundaryError();
-        const observed = visible.data;
-        const { operation, beforeCommit, clearAfterCommit, sentCopy, verifyConfirmed, shown = observed, writtenAt } =
-            (prepare ?? active.prepare)(observed);
         let draftCleared = false;
         try {
+            const observed = visible.data;
+            const { operation, beforeCommit, clearAfterCommit, sentCopy, verifyConfirmed, shown = observed, writtenAt } =
+                (prepare ?? active.prepare)(observed);
             const outcome = await submit(operation, beforeCommit, async () => {
                 if (!clearAfterCommit) return;
                 try {

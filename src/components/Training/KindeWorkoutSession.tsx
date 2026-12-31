@@ -324,7 +324,7 @@ export function KindeWorkoutSession({ phase, host, startOnWorkout = true, busy =
 
     const pendingDelivery = finished && <div className="workout-save-status">
         <p role="status">{deliveryFailed === 'conflict'
-            ? 'Nello storico c’è una versione diversa di questo allenamento. Questa copia resta sul dispositivo.'
+            ? 'La seduta è cambiata nel diario online. Questa copia resta sul dispositivo.'
             : finished.closure?.kind === 'delete'
                 ? `Allenamento eliminato da questo dispositivo, non ancora dall’account. L’eliminazione parte da sola ${online ? 'appena il diario online risponde' : 'quando torna la rete'}.`
             : deliveryFailed

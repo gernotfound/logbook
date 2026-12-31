@@ -3,13 +3,14 @@ import type { WorkoutCompletionDraft } from '../workoutSessionPreparation';
 import type { Exercise, UserData, WorkoutReadiness, WorkoutSession } from '../../types';
 import { mergeActivePains } from '../calc/workoutSession';
 import { applyDomainOperations, type DomainOperation } from '../sync/domainOperations';
+import { ACTIVE_WORKOUT_DRAFT } from '../sync/deviceStorageKeys';
 import { requireDate } from '../sync/domainOperations/validation';
 import { normalizeTimerSnapshot, stoppedWorkoutTimer, type WorkoutTimerSnapshot } from '../workoutTimerSnapshot';
 import { z } from '../zod';
 import { KindeDraftDiscarded, openKindeCatalogDraft, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
 import { parseKindeWorkoutSnapshot } from './kindeCandidateWorkoutSnapshot';
 
-export const WORKOUT_SLOT = 'draft:active-workout';
+export const WORKOUT_SLOT = ACTIVE_WORKOUT_DRAFT;
 
 const readinessRating = z.number().int().min(1).max(5).optional();
 const readinessSchema = z.object({
@@ -69,7 +70,7 @@ export const parseStoredWorkout = (value: unknown): StoredWorkout => storedSchem
 export type KindeWorkoutDraft = { close: () => void };
 
 export class KindeWorkoutDraftConflict extends Error {
-    constructor() { super('Lo storico contiene una versione diversa dell’allenamento.'); }
+    constructor() { super('La seduta è cambiata nel diario online.'); }
 }
 
 function noteOperations(library: readonly Exercise[], notes: StoredWorkout['notes'], pick: 'base' | 'value'): DomainOperation[] {
@@ -82,10 +83,11 @@ function noteOperations(library: readonly Exercise[], notes: StoredWorkout['note
     });
 }
 
-function closingOperations({ workout, closure }: StoredWorkout, data: UserData): DomainOperation[] {
+function closingOperations({ workout, closure, online }: StoredWorkout, data: UserData): DomainOperation[] {
     const id = workout.id!;
     const active = data.activeWorkout?.id;
     if (closure?.kind === 'delete') return active === id ? [{ type: 'active-workout.set', workout: null, deletedWorkoutId: id }] : [];
+    if (online && active !== id) throw new KindeWorkoutDraftConflict();
     // Another workout became active in the account: it stays, this one is history.
     if (active !== undefined && active !== id) return [{ type: 'history.upsert', workout }];
     return [{ type: 'workout.complete', workout, expectedActiveWorkoutId: id,
@@ -123,10 +125,7 @@ Promise<KindeCatalogDraftController<KindeWorkoutDraft>> {
             prepare: (latest: UserData) => {
                 const submitted = device.editable();
                 const history = historyDelivery(submitted, latest);
-                if (history === 'different') {
-                    device.close();
-                    throw new KindeWorkoutDraftConflict();
-                }
+                if (history === 'different') throw new KindeWorkoutDraftConflict();
                 if (history === 'confirmed') {
                     return { ...device.prepareCommit(submitted, []), shown: latest, writtenAt: submitted.closure?.writtenAt };
                 }
@@ -136,7 +135,11 @@ Promise<KindeCatalogDraftController<KindeWorkoutDraft>> {
                 const shown = before.length ? applyDomainOperations(latest, before) : latest;
                 return {
                     ...device.prepareCommit(submitted,
-                        [...closingOperations(submitted, shown), ...noteOperations(shown.library ?? [], notes, 'value')]),
+                        [...closingOperations(submitted, shown), ...noteOperations(shown.library ?? [], notes, 'value')],
+                        basis => {
+                            if (submitted.online && submitted.closure?.kind === 'complete'
+                                && basis.data.activeWorkout?.id !== submitted.workout.id) throw new KindeWorkoutDraftConflict();
+                        }),
                     shown, writtenAt: submitted.closure?.writtenAt,
                 };
             },

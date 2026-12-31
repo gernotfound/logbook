@@ -69,6 +69,21 @@ describe('Kinde identity-only session observer', () => {
             browserCookies: () => browser })).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
     });
 
+    it('recognizes session replacement only for a pinned credential', async () => {
+        const proof = 'c'.repeat(64);
+        const replaced = () => {
+            const response = reply({ error: 'unauthorized' }, 401);
+            response.headers.set('x-logbook-session-superseded', proof);
+            return response;
+        };
+        const send = replies(replaced());
+        await expect(readKindeCandidateIdentity({ send, browserCookies: cookie, stillCurrent: () => true }))
+            .resolves.toEqual({ kind: 'signed-out', superseded: proof });
+        expect(send.mock.calls[0][1]?.headers).toMatchObject({ 'x-csrf-token': CSRF });
+        await expect(readKindeCandidateIdentity({ send: replies(replaced()), browserCookies: () => '', stillCurrent: () => true }))
+            .resolves.toEqual({ kind: 'signed-out' });
+    });
+
     it('fails closed on a changed UID, epoch, revision or email proof', async () => {
         for (const changed of [
             identity(B), identity(A, 2), identity(A, 1, true, 1),

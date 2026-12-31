@@ -11,6 +11,7 @@ import { assertGuestKindeTransferredSourceSettled } from './guestKindeSourceCiph
 import { readBrowserValueStrict } from './browserStorage';
 import { newOnlineDraftLedger, settleOnlineDraftAttempt, newOnlineAttemptId } from './onlineDraftAttempt';
 import { discardUnsentDraftsOfReplacedSession } from './replacedSessionDrafts';
+import { ACTIVE_WORKOUT_DRAFT } from './deviceStorageKeys';
 import {
     int, positive, generation, path, sealed, checkOnline, checkCurrent, fail, MAX_ONLINE_CIPHERTEXT_BYTES,
     validatedBusiness, withOnlineSaveLock, checkAccountKey, parseArchive, closureLedger, readOnlineLocalArchive,
@@ -104,6 +105,7 @@ export function refreshOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, 
             || before.fenceEpoch > scope.fenceEpoch || before.recoveryGeneration > scope.recoveryGeneration
             || before.revision >= Number.MAX_SAFE_INTEGER)) fail();
         const pending = before?.pending;
+        const sessionReplaced = !!before && before.sessionWitness !== scope.sessionWitness;
         let unsent = before?.unsent;
         let proof: ReturnType<typeof verifyResult> | undefined;
         if (pending) {
@@ -115,6 +117,10 @@ export function refreshOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, 
                 if (proof.outcome === 'retryable') return 'pending';
             }
             if (before && proof?.outcome !== 'committed') {
+                const workout = before.draftAttempts?.entries[ACTIVE_WORKOUT_DRAFT];
+                const workoutSessionWitness = pending.workoutSessionWitness
+                    ?? (workout?.attemptId === pending.batch.batchId && workout.requestHash === pending.requestHash
+                        ? pending.batch.sessionWitness : undefined);
                 // The durable pending record and its preimages are read from
                 // the same authenticated archive; the transaction below
                 // requires that archive to remain unchanged until then.
@@ -125,9 +131,13 @@ export function refreshOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, 
                         const { path: _path, ...previous } = prior.get(path) ?? { path };
                         return { path, previous: 'business' in previous ? previous : null };
                     }),
-                    ...(pending.closedWorkoutIds ? { closedWorkoutIds: pending.closedWorkoutIds } : {}) };
+                    ...(pending.closedWorkoutIds ? { closedWorkoutIds: pending.closedWorkoutIds } : {}),
+                    ...(workoutSessionWitness ? { workoutSessionWitness } : {}) };
             }
         }
+        // A confirmed receipt remains visible via the new snapshot. Only old
+        // uncommitted workout edits are prevented from becoming a fresh write.
+        if (unsent?.workoutSessionWitness && unsent.workoutSessionWitness !== scope.sessionWitness) unsent = undefined;
         const snapshot = await readCompleteOnlineSnapshot(scope, accountKey, transport);
         validateSnapshot(snapshot);
         if (snapshot.revision < (before?.serverRevision ?? 0)
@@ -149,7 +159,6 @@ export function refreshOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, 
         // or that its target is still safe to clear in the new generation.
         const draftAttempts = before && before.recoveryGeneration !== scope.recoveryGeneration && settledAttempts
             ? { ...settledAttempts, archiveId: newOnlineAttemptId() } : settledAttempts;
-        const sessionReplaced = !!before && before.sessionWitness !== scope.sessionWitness;
         if (sessionReplaced) {
             await discardUnsentDraftsOfReplacedSession({
                 owner: scope.owner,

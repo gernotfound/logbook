@@ -43,7 +43,7 @@ export async function hashSessionSecret(value) {
   return Array.from(new Uint8Array(hashed), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
-function cookieToken(header) {
+export function readSessionCookie(header) {
   if (typeof header !== 'string' || header.length > 4096) return null;
   const found = header.split(';').map(part => part.trim())
     .filter(part => part.startsWith(SESSION_COOKIE + '='));
@@ -86,7 +86,7 @@ async function authorize(request, env) {
     return json({ error: 'unauthorized' }, 403);
   }
   const identityOnly = policy.identityOnly;
-  const token = cookieToken(request.headers.get('cookie'));
+  const token = readSessionCookie(request.headers.get('cookie'));
   if (!token) return json({ error: 'unauthorized' }, 401);
   if (!env.DB || typeof env.DB.withSession !== 'function'
     || !env.API_RATE_LIMITER || typeof env.API_RATE_LIMITER.limit !== 'function') {

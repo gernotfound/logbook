@@ -9,6 +9,7 @@ import { privateOAuthRateKey } from './oauth-rate-bucket.mjs';
 import { enterInvite, INVITE_PATH } from './invite-codes.mjs';
 import { readKindeEntryShortcut } from './kinde-entry-navigation.mjs';
 import { fetchPrivateAuthGate } from './private-auth-gate-response.mjs';
+import { hashSessionSecret, readSessionCookie } from './session-gate.mjs';
 import logoutWorker from '../api/logout-worker.mjs';
 import { strictlyEmptyPost } from '../http/strict-empty-post.mjs';
 import { D1_NOW_MS } from '../sql/d1-time.mjs';
@@ -33,12 +34,13 @@ const INTERNAL_AUTH = 'https://auth-gate.internal/__internal/authorize';
 const UID = /^k_[A-Za-z0-9_-]{43}$/;
 const HASH = /^[a-f0-9]{64}$/;
 
-function json(error, status) {
+function json(error, status, extraHeaders = {}) {
   return Response.json({ error }, { status, headers: {
     'Cache-Control': 'no-store',
     'Referrer-Policy': 'no-referrer',
     'X-Content-Type-Options': 'nosniff',
     'X-Robots-Tag': 'noindex, nofollow',
+    ...extraHeaders,
   } });
 }
 
@@ -72,6 +74,28 @@ async function optionalErasureEnrollment(env) {
   return createKindeErasureTargetWriter(await createKindeErasureKeyring(env.KINDE_ISSUER, env, true));
 }
 
+// A 401 alone cannot authorize deletion of a workout. Only the exact revoked
+// credential pair with D1's replacement marker receives this cleanup hint.
+async function sessionSuperseded(request, env) {
+  const session = readSessionCookie(request.headers.get('cookie'));
+  const csrf = request.headers.get('x-csrf-token');
+  if (!session || !csrf) return null;
+  try {
+    const [sessionHash, csrfHash] = await Promise.all([hashSessionSecret(session), hashSessionSecret(csrf)]);
+    const row = await env.DB.withSession('first-primary').prepare(`
+      SELECT t.uid FROM auth_sessions t JOIN auth_principals p ON p.uid = t.uid
+      WHERE t.token_hash = ? AND t.csrf_hash = ? AND t.superseded_by_login = 1
+        AND t.revoked_at_ms IS NOT NULL AND p.status = 'active' AND t.auth_epoch = p.auth_epoch
+    `).bind(sessionHash, csrfHash).first();
+    if (!UID.test(row?.uid ?? '')) return null;
+    await requirePinnedIdentityRecoveryAccess(env, row.uid);
+    // Bind cleanup to the former owner without publishing identity on a denial.
+    const proof = await crypto.subtle.digest('SHA-256', new TextEncoder()
+      .encode('logbook:workout-replacement:v1:user:' + row.uid + ':' + csrfHash));
+    return Array.from(new Uint8Array(proof), byte => byte.toString(16).padStart(2, '0')).join('');
+  } catch { return null; }
+}
+
 async function sessionStatus(request, env) {
   if (!env.AUTH_GATE || typeof env.AUTH_GATE.fetch !== 'function') return json('unavailable', 503);
   try {
@@ -85,9 +109,11 @@ async function sessionStatus(request, env) {
       },
     }));
     if (status < 200 || status >= 300) {
+      const superseded = status === 401 ? await sessionSuperseded(request, env) : null;
       return json(status === 401 || status === 403
         ? 'unauthorized' : status === 429 ? 'rate-limited' : 'unavailable',
-      [401, 403, 429].includes(status) ? status : 503);
+      [401, 403, 429].includes(status) ? status : 503,
+      superseded ? { 'x-logbook-session-superseded': superseded } : {});
     }
     // Identity status reflects the gate; fitness permissions are enforced elsewhere.
     if (!validateClaims(claims)) return json('unavailable', 503);

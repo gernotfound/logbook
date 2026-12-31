@@ -13,7 +13,7 @@ type Identity = {
 };
 
 export type KindeCandidateIdentity =
-    | { kind: 'signed-out' }
+    | { kind: 'signed-out'; superseded?: string }
     | { kind: 'email-unverified'; principal: Identity }
     | { kind: 'email-verified'; principal: Identity };
 
@@ -40,14 +40,14 @@ function strictIdentity(value: unknown): Identity {
     };
 }
 
-async function readStatus(send: typeof fetch, stillCurrent: () => boolean): Promise<Identity | null> {
+async function readStatus(send: typeof fetch, stillCurrent: () => boolean, csrf: string | null): Promise<Identity | string | null> {
     if (!stillCurrent()) throw new KindeCandidateBoundaryError();
     let response: Response;
     try {
         response = await send('/api/auth/session', {
             method: 'POST', credentials: 'same-origin', mode: 'same-origin',
             cache: 'no-store', redirect: 'error',
-            headers: { Accept: 'application/json' },
+            headers: { Accept: 'application/json', ...(csrf && { 'x-csrf-token': csrf }) },
             signal: AbortSignal.timeout(5000),
         });
     } catch { throw new KindeCandidateBoundaryError(); }
@@ -68,7 +68,8 @@ async function readStatus(send: typeof fetch, stillCurrent: () => boolean): Prom
             || (data as Record<string, unknown>).error !== 'unauthorized') {
             throw new KindeCandidateBoundaryError();
         }
-        return null;
+        const proof = response.headers.get('x-logbook-session-superseded');
+        return csrf && proof && /^[a-f0-9]{64}$/.test(proof) ? proof : null;
     }
     return strictIdentity(data);
 }
@@ -87,14 +88,16 @@ export async function readKindeCandidateIdentity({
     browserCookies?: () => string;
 }): Promise<KindeCandidateIdentity> {
     const fence = captureKindeCandidatePresenceFence({ stillCurrent, browserCookies });
-    const first = await readStatus(send, fence.stillCurrent);
+    const first = await readStatus(send, fence.stillCurrent, fence.csrfToken);
     if (!fence.stillCurrent()) throw new KindeCandidateBoundaryError();
+    if (typeof first === 'string') return { kind: 'signed-out', superseded: first };
     if (first === null) return { kind: 'signed-out' };
     if (fence.csrfToken === null) throw new KindeCandidateBoundaryError();
-    const last = await readStatus(send, fence.stillCurrent);
+    const last = await readStatus(send, fence.stillCurrent, fence.csrfToken);
     if (!fence.stillCurrent()) throw new KindeCandidateBoundaryError();
     // The pinned credential may have been revoked between the two reads.
     // A strict identity 401 is authoritative; a changed cookie is not.
+    if (typeof last === 'string') return { kind: 'signed-out', superseded: last };
     if (last === null) return { kind: 'signed-out' };
     if (last.uid !== first.uid
         || last.fenceEpoch !== first.fenceEpoch

@@ -29,7 +29,7 @@
   - **Prima di scartare**
     - Verificare di nuovo sessione, consenso, generazione Recovery, revisione e copia locale esatta prima di scartare.
     - Conservare input indipendenti compatibili e bozze senza verifica conclusiva.
-    - La prova che un nuovo accesso ha sostituito la sessione autorizza lo scarto silenzioso di una bozza mai inviata, tranne la sessione di allenamento; la sola caduta di rete no. Una copia illeggibile resta al suo posto e non ferma il nuovo accesso; ogni altro errore lo ferma prima del nuovo testimone.
+    - La prova che un nuovo accesso ha sostituito la sessione autorizza lo scarto silenzioso di una bozza mai inviata. Per la sessione di allenamento si elimina anche la copia del tentativo non confermato e si lascia al diario server il contenuto autorevole. Un commit con ricevuta esatta resta nello storico. La caduta di rete da sola conserva le copie. Una copia illeggibile resta al suo posto e non ferma il nuovo accesso; ogni altro errore lo ferma prima del nuovo testimone.
   - **Effetto dello scarto**
     - Lo scarto è locale e non avvia salvataggi, esportazioni, avvisi o scelte fra valori.
   - **Esito visibile**

@@ -71,6 +71,7 @@
   - eliminare la sessione in corso.
 - **Alla fine, si può:** valutare umore, pump, stanchezza, acqua e dolori; vedere il report con record e confronti; salvare come scheda un allenamento libero.
 - **Funziona da sé:** lo schermo resta acceso dall'inizio della sessione fino a quando la si salva o la si elimina, anche nelle altre pagine dell'app, dove il dispositivo lo permette (PO 28/12/2026); una sessione in corso si ritrova alla riapertura, con i dati già inseriti; tutta la sessione, dall'inizio alla fine, funziona senza rete anche con l'account, senza avvisi: la rete mancante è segnalata solo se si apre un'altra pagina o se il salvataggio finale non riesce. Con l'account si salva online una volta sola, alla fine: se manca la rete l'allenamento resta sul dispositivo, è indicato come «non ancora salvato online» e parte da solo quando la rete torna.
+- **Accesso da un altro dispositivo:** il nuovo accesso governa il diario. Quando il dispositivo precedente rileva la sostituzione, elimina la propria copia dell’allenamento e del timer. Lo storico già salvato online resta disponibile.
 - **Non deve:** obbligare a seguire la scheda suggerita o a compilare il check-in; confrontare come equivalenti prestazioni con standard tecnici diversi; elencare durante la seduta i muscoli di ogni esercizio (PO 28/12/2026).
 
 ### Pianificazione
