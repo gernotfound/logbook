@@ -2,6 +2,13 @@ import { it, expect, vi } from 'vitest';
 import { startGuestSession } from '../../guestSession';
 import type { ReloadSuiteContext } from './reloadBarrier.test';
 
+function reportCachedRelease(message: { type: string }, ports?: MessagePort[]) {
+    if (message.type !== 'LOGBOOK_RELEASE_IDENTITY') return false;
+    ports?.[0]?.postMessage({ version: '99.0.0', sha: 'b'.repeat(40) });
+    ports?.[0]?.close();
+    return true;
+}
+
 export function registerReloadUpdateCases(ctx: ReloadSuiteContext): void {
     const { app, clear, get, set, prepareForReload, isReloadSessionCurrent, safeHardReload, requiredUpdateHardReload, invalidateSession, BrowserStorageError, deviceKey, protectedDeviceKey, readDeviceValueStrict, requireUnlockedLocalKey, openLocalJson, sealLocalJson } = ctx;
 
@@ -88,13 +95,16 @@ export function registerReloadUpdateCases(ctx: ReloadSuiteContext): void {
     it('waits for the replacement service worker to install before a required-update reload', async () => {
         const worker = Object.assign(new EventTarget(), {
             state: 'installing' as ServiceWorkerState,
-            postMessage: vi.fn(() => {
+            postMessage: vi.fn((message: { type: string }, ports?: MessagePort[]) => {
+                if (reportCachedRelease(message, ports)) return;
+                registration.active = worker as unknown as ServiceWorker;
                 worker.state = 'activated';
                 worker.dispatchEvent(new Event('statechange'));
             }),
         });
         const stateListener = vi.spyOn(worker, 'addEventListener');
         const registration = {
+            active: null as ServiceWorker | null,
             waiting: null as ServiceWorker | null,
             installing: worker as unknown as ServiceWorker,
             update: vi.fn(async () => undefined),
@@ -136,18 +146,62 @@ export function registerReloadUpdateCases(ctx: ReloadSuiteContext): void {
         expect(readDeviceValueStrict('workout', 'guest')).not.toBeNull();
     });
 
+    it('does not reload an incompatible controlled tab just because the browser reports a connection', async () => {
+        const active = Object.assign(new EventTarget(), {
+            state: 'activated' as ServiceWorkerState,
+            postMessage: vi.fn((_message: unknown, ports: MessagePort[]) => {
+                ports[0]?.postMessage({ version: __APP_VERSION__, sha: __BUILD_SHA__ });
+                ports[0]?.close();
+            }),
+        });
+        vi.stubGlobal('navigator', {
+            onLine: true,
+            serviceWorker: {
+                getRegistration: vi.fn(async () => ({ active, waiting: null })),
+                controller: active,
+            },
+        });
+        const reload = vi.fn();
+
+        await expect(requiredUpdateHardReload(reload)).rejects.toThrow(/aggiornamento/i);
+
+        expect(reload).not.toHaveBeenCalled();
+        expect(readDeviceValueStrict('workout', 'guest')).not.toBeNull();
+    });
+
+    it('can use an already active replacement even when no worker is waiting', async () => {
+        const active = Object.assign(new EventTarget(), {
+            state: 'activated' as ServiceWorkerState, postMessage: vi.fn(reportCachedRelease),
+        });
+        vi.stubGlobal('navigator', {
+            onLine: false,
+            serviceWorker: {
+                getRegistration: vi.fn(async () => ({ active, waiting: null })),
+                controller: active,
+            },
+        });
+        const reload = vi.fn();
+
+        await requiredUpdateHardReload(reload);
+
+        expect(reload).toHaveBeenCalledOnce();
+    });
+
     it('allows an offline required-update reload after the installed replacement activates', async () => {
         const worker = Object.assign(new EventTarget(), {
             state: 'installed' as ServiceWorkerState,
-            postMessage: vi.fn(() => {
+            postMessage: vi.fn((message: { type: string }, ports?: MessagePort[]) => {
+                if (reportCachedRelease(message, ports)) return;
+                registration.active = worker as unknown as ServiceWorker;
                 worker.state = 'activated';
                 worker.dispatchEvent(new Event('statechange'));
             }),
         });
+        const registration = { active: null as ServiceWorker | null, waiting: worker };
         vi.stubGlobal('navigator', {
             onLine: false,
             serviceWorker: Object.assign(new EventTarget(), {
-                getRegistration: vi.fn(async () => ({ waiting: worker })),
+                getRegistration: vi.fn(async () => registration),
                 controller: null,
             }),
         });
@@ -162,7 +216,7 @@ export function registerReloadUpdateCases(ctx: ReloadSuiteContext): void {
     it('waits for complete activation even if the targeted offline worker already controls the page', async () => {
         const worker = Object.assign(new EventTarget(), {
             state: 'installed' as ServiceWorkerState,
-            postMessage: vi.fn(),
+            postMessage: vi.fn(reportCachedRelease),
         });
         const onControllerChange = vi.fn();
         const container = Object.assign(new EventTarget(), {
@@ -199,7 +253,8 @@ export function registerReloadUpdateCases(ctx: ReloadSuiteContext): void {
     it('does not trust an offline waiting worker until it actually activates', async () => {
         const waiting = Object.assign(new EventTarget(), {
             state: 'installed' as ServiceWorkerState,
-            postMessage: vi.fn(() => {
+            postMessage: vi.fn((message: { type: string }, ports?: MessagePort[]) => {
+                if (reportCachedRelease(message, ports)) return;
                 waiting.state = 'redundant';
                 waiting.dispatchEvent(new Event('statechange'));
             }),
@@ -281,13 +336,16 @@ export function registerReloadUpdateCases(ctx: ReloadSuiteContext): void {
     it('rejects a required-update reload if identity changes while the new Service Worker installs', async () => {
         const worker = Object.assign(new EventTarget(), {
             state: 'installing' as ServiceWorkerState,
-            postMessage: vi.fn(() => {
+            postMessage: vi.fn((message: { type: string }, ports?: MessagePort[]) => {
+                if (reportCachedRelease(message, ports)) return;
+                registration.active = worker as unknown as ServiceWorker;
                 worker.state = 'activated';
                 worker.dispatchEvent(new Event('statechange'));
             }),
         });
         const stateListener = vi.spyOn(worker, 'addEventListener');
         const registration = {
+            active: null as ServiceWorker | null,
             waiting: null as ServiceWorker | null,
             installing: worker as unknown as ServiceWorker,
             update: vi.fn(async () => undefined),

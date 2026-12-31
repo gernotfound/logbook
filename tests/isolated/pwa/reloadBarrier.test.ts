@@ -30,6 +30,7 @@ beforeEach(async () => {
     lockAllVaults();
     await clear(); invalidateSession(); vi.resetAllMocks();
     disk = new Map();
+    vi.stubGlobal('__BUILD_SHA__', 'a'.repeat(40));
     vi.stubGlobal('localStorage', { get length() { return disk.size; }, key: (index: number) => Array.from(disk.keys())[index] ?? null, getItem: (key: string) => disk.get(key) ?? null, setItem: (key: string, value: string) => disk.set(key, value), removeItem: (key: string) => disk.delete(key) });
     vi.stubGlobal('navigator', { locks: { request: async (_name: string, _options: unknown, run: () => Promise<unknown>) => run() } });
     startGuestSession();
