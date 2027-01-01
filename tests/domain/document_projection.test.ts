@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CachedGlobalCatalog, WorkoutSession } from '../../src/types';
 import { applyDomainOperations, type DomainOperation } from '../../src/lib/sync/domainOperations';
-import { projectDocuments } from '../../src/lib/sync/documentProjection';
+import { projectDocuments, projectDocumentsAtPaths, documentPathsTouchedByChange } from '../../src/lib/sync/documentProjection';
 import { base, catalog, compile } from './domainFixture';
 import { businessChanges } from './businessDiff';
 
@@ -69,6 +69,41 @@ describe('Domain Operations projection regressions', () => {
             '2026-09-30': { date: '2026-09-30', kcal: 0, carbs: 0, pro: 0, fat: 0, meals: [], supplementsIntake: [] },
             '2026-10-01': { date: '2026-10-01', kcal: 0, carbs: 0, pro: 0, fat: 0, meals: [], supplementsIntake: [] },
         },
+    });
+
+    it('projects complete account shards for the requested paths only', () => {
+        const full = projectDocuments(before, withGlobalCatalog);
+        const paths = new Set(['nutrition_months/2026-09', 'history_months/2026-09']);
+        const scoped = projectDocumentsAtPaths(before, withGlobalCatalog, paths);
+        expect([...scoped.keys()].sort()).toEqual([...paths].sort());
+        expect(scoped.get('nutrition_months/2026-09')).toEqual(full.get('nutrition_months/2026-09'));
+        expect(scoped.get('history_months/2026-09')).toEqual(full.get('history_months/2026-09'));
+        expect(scoped.has('')).toBe(false);
+        const withRoot = projectDocumentsAtPaths(before, withGlobalCatalog, new Set(['']));
+        expect(withRoot.get('')).toEqual(full.get(''));
+        expect([...withRoot.keys()]).toEqual(['']);
+        expect(projectDocumentsAtPaths(before, withGlobalCatalog, new Set(['history_months/2026-08']))
+            .get('history_months/2026-08')).toEqual({});
+        expect(() => projectDocumentsAtPaths(before, withGlobalCatalog, new Set(['history_months/2026-13'])))
+            .toThrow('Scope mensile non valido');
+        const damaged = base({
+            nutrition: {
+                '2026-09-30': { date: '2026-09-30', kcal: 0, carbs: 0, pro: 0, fat: 0, meals: [], supplementsIntake: [] },
+                '2026-02-30': { date: '2026-02-30', kcal: 0, carbs: 0, pro: 0, fat: 0, meals: [], supplementsIntake: [] },
+            },
+        });
+        expect(() => projectDocuments(damaged, catalog)).toThrow('Data nutrizione non valida');
+        expect(() => projectDocumentsAtPaths(damaged, catalog, new Set(['nutrition_months/2026-09'])))
+            .toThrow('Data nutrizione non valida');
+        const afterMove = applyDomainOperations(before, {
+            type: 'history.upsert', workout: { id: 'w1', date: '2026-10-02', exercises: [] },
+        });
+        expect([...documentPathsTouchedByChange(before, afterMove)].sort())
+            .toEqual(['history_months/2026-09', 'history_months/2026-10']);
+        const afterSteps = applyDomainOperations(before, { type: 'activity-steps.set', date: '2026-09-30', steps: 12 });
+        expect([...documentPathsTouchedByChange(before, afterSteps)]).toEqual(['nutrition_months/2026-09']);
+        const afterProfile = applyDomainOperations(before, { type: 'profile.patch', patch: { height: '171' } });
+        expect([...documentPathsTouchedByChange(before, afterProfile)]).toEqual(['']);
     });
 
     it('never files a workout or a day under a month it does not belong to', () => {
