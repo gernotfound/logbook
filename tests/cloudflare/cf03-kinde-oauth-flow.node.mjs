@@ -665,6 +665,32 @@ void test('a delayed older claim cookie cannot hide the session of a newer publi
   } finally { f.close(); }
 });
 
+void test('a lost fallback claim response can reclaim the current publication', async () => {
+  const f = await fixture();
+  try {
+    const older = await f.start();
+    const newer = await f.start(older.cookie);
+    const olderCallback = await f.oauth.completeCallback(f.db, f.callback(older, 'code-older-lost'));
+    assert.equal(olderCallback.status, 303);
+    const olderClaim = olderCallback.headers.getSetCookie().find(cookie => cookie.startsWith('__Host-logbook_oauth_claim='));
+    assert.ok(olderClaim);
+    const newerCallback = await f.oauth.completeCallback(f.db, f.callback(newer, 'code-newer-lost'));
+    assert.equal(newerCallback.status, 303);
+    const request = () => new Request(appOrigin + '/api/auth/session', {
+      method: 'POST', headers: { cookie: newer.cookie + '; ' + olderClaim.split(';')[0] },
+    });
+    const first = await f.oauth.claimSession(f.db, request());
+    assert.equal(first?.length, 2);
+    // The browser never applied the first Set-Cookie, so the retry still
+    // presents the delayed older claim and must recover the current login.
+    const retry = await f.oauth.claimSession(f.db, request());
+    assert.equal(retry?.length, 2);
+    const live = f.sqlite.prepare('SELECT token_hash FROM auth_sessions WHERE revoked_at_ms IS NULL').all();
+    assert.equal(live.length, 1);
+    assert.equal(live[0].token_hash, createHash('sha256').update(retry[0].split(';')[0].split('=')[1]).digest('hex'));
+  } finally { f.close(); }
+});
+
 void test('expired state, OAuth denial and duplicate query parameters cannot issue sessions', async () => {
   const f = await fixture();
   try {

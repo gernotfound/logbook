@@ -628,14 +628,13 @@ export function createKindeOAuthFlow(configuration, {
         ).bind(await hashSessionSecret(existingSession)).first();
         if (live?.live === 1) return null;
       }
+      // Keep the current claim until expiry. A lost Set-Cookie must be able
+      // to reclaim the same publication; matching still requires the cookie
+      // tokens, and a live session cookie already skips this fallback.
       const pending = await db.withSession('first-primary').prepare(`
-        DELETE FROM auth_oauth_session_claims
-        WHERE claim_hash = (
-          SELECT claim_hash FROM auth_oauth_session_claims
-          WHERE browser_hash = ? AND attempt_state_hash = ? AND expires_at_ms > ?
-          ORDER BY expires_at_ms DESC LIMIT 1
-        )
-        RETURNING uid, guest_transfer_hash
+        SELECT uid, guest_transfer_hash FROM auth_oauth_session_claims
+        WHERE browser_hash = ? AND attempt_state_hash = ? AND expires_at_ms > ?
+        ORDER BY expires_at_ms DESC LIMIT 1
       `).bind(browserHash, publication.attempt_state_hash, now).first();
       if (!pending || typeof pending.uid !== 'string' || pending.uid.length < 1) return null;
       if (pending.guest_transfer_hash !== null
