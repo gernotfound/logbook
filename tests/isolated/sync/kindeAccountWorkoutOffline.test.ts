@@ -5,13 +5,16 @@ vi.mock('../../../src/lib/catalog/catalogService', () => ({ getCachedCatalog: ca
 import { issueVerifiedSession } from '../../../cloudflare/auth/session-issuer.mjs';
 import { createCloudKeyHttpFixture } from '../../cloudflare/cloud-key-http-fixture.mjs';
 import { KindeDraftDiscarded } from '../../../src/lib/auth/kindeCandidateCatalogDraft';
+import { readKindeCandidateIdentity } from '../../../src/lib/auth/kindeCandidateIdentity';
 import { openKindeOnlineFitnessRealm, type KindeCandidateFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
-import type { StoredWorkout } from '../../../src/lib/auth/kindeCandidateWorkoutDraft';
+import { KindeWorkoutDraftConflict, type StoredWorkout } from '../../../src/lib/auth/kindeCandidateWorkoutDraft';
 import {
     adoptAccountWorkout, finishKindeWorkout, hasStoredKindeWorkout, KindeLocalWorkoutUnreadableError, openKindeLocalWorkout,
     prepareKindeWorkout, readKindeLocalDiary, startKindeWorkout,
 } from '../../../src/lib/auth/kindeLocalWorkout';
-import { deviceKeys, findKindeWorkoutGrant, forgetKindeWorkoutGrants } from '../../../src/lib/auth/kindeWorkoutGrant';
+import {
+    deviceKeys, findKindeWorkoutGrant, forgetKindeWorkoutGrants, prepareSupersededWorkoutCleanup,
+} from '../../../src/lib/auth/kindeWorkoutGrant';
 import { deviceKey, protectedDeviceKey, WORKOUT_GRANT_NAME } from '../../../src/lib/sync/deviceStorageKeys';
 import { beginLocalPurge } from '../../../src/lib/sync/localPurgeFence';
 import { lockAllVaults } from '../../../src/lib/sync/secureArchiveSession';
@@ -57,6 +60,12 @@ async function train(fixture: Fixture, change: (stored: StoredWorkout) => Stored
     return onDevice(fixture, device => device.write(finishKindeWorkout(change(withSet(started, '10')), Date.now(), writtenAt ?? grant.serverNow())));
 }
 const deliver = (realm: KindeCandidateFitnessRealm) => realm.openWorkoutDraft().then(realm.saveWorkoutDraft);
+
+async function replaceAccountSession(fixture: Fixture) {
+    const { setCookies } = await issueVerifiedSession(fixture.db, uid) as { setCookies: string[] };
+    fixture.sessions.set(uid, { cookies: setCookies.map(cookie => cookie.split(';')[0]).join('; '),
+        csrf: setCookies[1]!.split(';')[0]!.split('=')[1] });
+}
 
 async function account(work: (fixture: Fixture) => Promise<void>) {
     const fixture = await createCloudKeyHttpFixture([uid]);
@@ -129,6 +138,26 @@ describe('account workout kept on the device', () => {
         expect(receipts(fixture)).toBe(2);
     }));
 
+    it.each([false, true])('keeps the encrypted workout when history diverges (editor already open: %s)', opened => account(async fixture => {
+        const { workout } = await train(fixture, stored => ({ ...stored, workout: {
+            ...stored.workout, moodRating: 5,
+        } }));
+        const copy = localStorage.getItem(slot);
+        expect(copy).toMatch(/^tlb-sealed:v1:/);
+        const existing = { ...workout, moodRating: 2 };
+        await withRealm(fixture, async realm => {
+            const draft = opened ? await realm.openWorkoutDraft() : null;
+            await realm.submit({ type: 'history.upsert', workout: existing });
+            const count = receipts(fixture);
+            if (draft) await expect(realm.saveWorkoutDraft(draft)).rejects.toThrow();
+            await expect(deliver(realm)).rejects.toBeInstanceOf(KindeWorkoutDraftConflict);
+            expect(localStorage.getItem(slot) === copy).toBe(true);
+            expect(realm.snapshot()?.data.history).toMatchObject([{ id: workout.id, moodRating: 2 }]);
+            expect(receipts(fixture)).toBe(count);
+            await onDevice(fixture, device => { expect(device.read()?.workout.moodRating).toBe(5); });
+        });
+    }));
+
     it('does not send a workout still in progress', () => account(async fixture => {
         await onDevice(fixture, device => {
             device.write(startKindeWorkout(prepareKindeWorkout({} as UserData, { kind: 'free' }), null, Date.now()));
@@ -141,21 +170,83 @@ describe('account workout kept on the device', () => {
         expect(receipts(fixture)).toBe(1);
     }));
 
-    it.each([false, true])('keeps the workout across a new sign-in (finished: %s)', finished => account(async fixture => {
+    it.each([false, true])('discards the prior session’s local workout at the next verified sign-in (finished: %s)', finished => account(async fixture => {
         if (finished) await train(fixture);
         else await onDevice(fixture, device => { device.write(prepareKindeWorkout({} as UserData, { kind: 'free' })); });
-        const { setCookies } = await issueVerifiedSession(fixture.db, uid) as { setCookies: string[] };
-        fixture.sessions.set(uid, { cookies: setCookies.map(cookie => cookie.split(';')[0]).join('; '),
-            csrf: setCookies[1]!.split(';')[0]!.split('=')[1] });
+        await replaceAccountSession(fixture);
         expect(await findKindeWorkoutGrant(browser(fixture).browserCookies)).toBeNull();
         expect(hasStoredKindeWorkout()).toBe(true);
         await withRealm(fixture, async realm => {
-            const stored = await onDevice(fixture, device => device.read());
-            expect(stored).toMatchObject({ closure: finished ? { kind: 'complete' } : null });
-            if (finished) {
-                await expect(deliver(realm)).resolves.toMatchObject({ outcome: { kind: 'cloud-acknowledged' } });
-                expect(realm.snapshot()?.data.history).toMatchObject([{ id: stored?.workout.id }]);
+            expect(await onDevice(fixture, device => device.read())).toBeNull();
+            expect(localStorage.getItem(slot)).toBeNull();
+            await expect(realm.openWorkoutDraft()).rejects.toBeInstanceOf(KindeDraftDiscarded);
+            expect(realm.snapshot()?.data.history ?? []).toEqual([]);
+            expect(receipts(fixture)).toBe(1);
+        });
+    }));
+
+    it('can clean up the workout under the verified denial before signing in again', () => account(async fixture => {
+        await train(fixture);
+        const old = browser(fixture);
+        const csrf = fixture.sessions.get(uid)!.csrf;
+        const copy = localStorage.getItem(slot);
+        await replaceAccountSession(fixture);
+        const identity = await readKindeCandidateIdentity(old);
+        if (identity.kind !== 'signed-out' || !identity.superseded) throw new Error('Missing replacement proof.');
+        await expect(readKindeCandidateIdentity({ ...old, browserCookies: () => '__Host-logbook_csrf=' + 'A'.repeat(43) }))
+            .resolves.toEqual({ kind: 'signed-out' });
+        const cleanup = await prepareSupersededWorkoutCleanup(csrf, identity.superseded, old.stillCurrent);
+        expect(cleanup).toBeTypeOf('function');
+        expect(localStorage.getItem(slot) === copy).toBe(true);
+        forgetKindeWorkoutGrants();
+        await expect(prepareSupersededWorkoutCleanup(csrf, 'c'.repeat(64), old.stillCurrent)).resolves.toBeNull();
+        const resumed = await prepareSupersededWorkoutCleanup(csrf, identity.superseded, old.stillCurrent);
+        expect(resumed).toBeTypeOf('function');
+        await resumed!();
+        expect(localStorage.getItem(slot)).toBeNull();
+        expect(receipts(fixture)).toBe(1);
+    }));
+
+    it('keeps the previous journal’s uncommitted workout out of the verified new session', () => account(async fixture => {
+        const { workout } = await train(fixture);
+        await withRealm(fixture, async (realm, client) => {
+            client.interruptNextDelivery();
+            await expect(deliver(realm)).resolves.toMatchObject({ outcome: { kind: 'local-pending' } });
+        });
+        expect(receipts(fixture)).toBe(1);
+        await replaceAccountSession(fixture);
+        await withRealm(fixture, async realm => {
+            expect(realm.snapshot()?.data.history?.some(item => item.id === workout.id) ?? false).toBe(false);
+            expect(localStorage.getItem(slot)).toBeNull();
+            expect(receipts(fixture)).toBe(1);
+        });
+    }));
+
+    it('keeps a workout actually committed by the previous session when its response was lost', () => account(async fixture => {
+        const { workout } = await train(fixture);
+        const client = browser(fixture);
+        let interrupted = false;
+        const send: typeof fetch = async (input, init) => {
+            const path = String(input);
+            if (interrupted && path === '/v1/sync/online/receipt') throw new TypeError('Synthetic interrupted readback');
+            const response = await client.send(input, init);
+            if (path === '/v1/sync/online/commit' && response.ok) {
+                interrupted = true;
+                throw new TypeError('Synthetic lost commit response');
             }
+            return response;
+        };
+        const realm = await openRealm({ ...client, send });
+        try {
+            await expect(deliver(realm)).resolves.toMatchObject({ outcome: { kind: 'local-pending' } });
+        } finally { realm.close(); }
+        expect(interrupted).toBe(true);
+        expect(receipts(fixture)).toBe(2);
+        await replaceAccountSession(fixture);
+        await withRealm(fixture, async replacement => {
+            expect(replacement.snapshot()?.data.history).toMatchObject([{ id: workout.id }]);
+            expect(localStorage.getItem(slot)).toBeNull();
+            expect(receipts(fixture)).toBe(2);
         });
     }));
 
@@ -166,6 +257,26 @@ describe('account workout kept on the device', () => {
             await realm.submit([{ type: 'routine.delete', id: routine.id }, { type: 'active-workout.set', workout: other }]);
             await expect(deliver(realm)).resolves.toMatchObject({ outcome: { kind: 'cloud-acknowledged' } });
             expect(realm.snapshot()?.data).toMatchObject({ routines: [], activeWorkout: { id: 'elsewhere' }, history: [{ id: workout.id }] });
+        });
+    }));
+
+    it.each([null, 'new-active'])('does not publish an adopted workout that the online diary removed (active: %s)', otherId => account(async fixture => {
+        const active: WorkoutSession = { id: 'adopted-then-removed', date: '2026-12-01',
+            globalStartTime: Date.now() - 60_000, exercises: [] };
+        await withRealm(fixture, async realm => {
+            await realm.submit({ type: 'active-workout.set', workout: active });
+            await onDevice(fixture, device => device.write(finishKindeWorkout(adoptAccountWorkout(active), Date.now(), Date.now())));
+            const copy = localStorage.getItem(slot);
+            await realm.submit({ type: 'active-workout.set', workout: null, deletedWorkoutId: active.id });
+            if (otherId) await withRealm(fixture, fresh => fresh.submit({ type: 'active-workout.set', workout: { ...active, id: otherId } }));
+            const count = receipts(fixture);
+            await withRealm(fixture, async fresh => {
+                await expect(deliver(fresh)).rejects.toBeInstanceOf(KindeWorkoutDraftConflict);
+                expect(fresh.snapshot()?.data.history ?? []).toEqual([]);
+                expect(fresh.snapshot()?.data.activeWorkout?.id ?? null).toBe(otherId);
+                expect(receipts(fixture)).toBe(count);
+            });
+            expect(localStorage.getItem(slot) === copy).toBe(true);
         });
     }));
 
@@ -199,6 +310,17 @@ describe('account workout kept on the device', () => {
             await deliver(realm);
             expect(realm.snapshot()?.data.library?.find(item => item.id === 'squat')?.notes).toBe(kept);
             expect(realm.snapshot()?.data.history).toHaveLength(1);
+        });
+    }));
+
+    it('still delivers notes when history already holds the same workout', () => account(async fixture => {
+        const { workout } = await train(fixture, stored => ({ ...stored, notes: { squat: { base: squat.notes, value: 'Foro 10' } } }));
+        await withRealm(fixture, async realm => {
+            await realm.submit({ type: 'history.upsert', workout });
+            expect(realm.snapshot()?.data.library?.find(item => item.id === 'squat')?.notes).toBe(squat.notes);
+            await expect(deliver(realm)).resolves.toMatchObject({ outcome: { kind: 'cloud-acknowledged' } });
+            expect(realm.snapshot()?.data.library?.find(item => item.id === 'squat')?.notes).toBe('Foro 10');
+            expect(localStorage.getItem(slot)).toBeNull();
         });
     }));
 

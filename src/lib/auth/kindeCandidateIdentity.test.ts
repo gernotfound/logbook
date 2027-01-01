@@ -6,6 +6,7 @@ const A = 'k_' + 'A'.repeat(43);
 const B = 'k_' + 'B'.repeat(43);
 const CSRF = 'A'.repeat(43);
 const OTHER_CSRF = 'B'.repeat(43);
+const CLAIMED_CSRF = 'AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI';
 const identity = (uid = A, epoch = 1, emailVerified = true, consentRevision = 0) => ({
     authenticated: true, uid, emailVerified, fenceEpoch: epoch,
     healthConsentRevision: consentRevision,
@@ -67,6 +68,21 @@ describe('Kinde identity-only session observer', () => {
             });
         await expect(readKindeCandidateIdentity({ send: changed, stillCurrent: () => true,
             browserCookies: () => browser })).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+    });
+
+    it('recognizes session replacement only for a pinned credential', async () => {
+        const proof = 'c'.repeat(64);
+        const replaced = () => {
+            const response = reply({ error: 'unauthorized' }, 401);
+            response.headers.set('x-logbook-session-superseded', proof);
+            return response;
+        };
+        const send = replies(replaced());
+        await expect(readKindeCandidateIdentity({ send, browserCookies: cookie, stillCurrent: () => true }))
+            .resolves.toEqual({ kind: 'signed-out', superseded: proof });
+        expect(send.mock.calls[0][1]?.headers).toMatchObject({ 'x-csrf-token': CSRF });
+        await expect(readKindeCandidateIdentity({ send: replies(replaced()), browserCookies: () => '', stillCurrent: () => true }))
+            .resolves.toEqual({ kind: 'signed-out' });
     });
 
     it('fails closed on a changed UID, epoch, revision or email proof', async () => {
@@ -172,6 +188,26 @@ describe('Kinde identity-only session observer', () => {
                 send: replies(reply(item)), stillCurrent: () => true, browserCookies: cookie,
             })).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
         }
+    });
+
+    it('accepts the CSRF planted by the OAuth claim, including a leftover cookie', async () => {
+        let browser = cookie();
+        const claimed = (payload: unknown) => {
+            const response = reply(payload);
+            response.headers.set('x-logbook-session-claimed', '1');
+            return response;
+        };
+        const send = vi.fn<typeof fetch>().mockImplementation(async () => {
+            browser = '__Host-logbook_csrf=' + CLAIMED_CSRF;
+            return claimed(identity());
+        });
+        await expect(readKindeCandidateIdentity({
+            send, stillCurrent: () => true, browserCookies: () => browser,
+        })).resolves.toMatchObject({ kind: 'email-verified', principal: { uid: A } });
+        expect(send).toHaveBeenCalledTimes(2);
+        expect(send.mock.calls[1][1]).toMatchObject({
+            headers: expect.objectContaining({ 'x-csrf-token': CLAIMED_CSRF }),
+        });
     });
 
     it('does not publish results after caller generation changes or if CSRF is absent', async () => {

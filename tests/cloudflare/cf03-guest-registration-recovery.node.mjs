@@ -33,7 +33,7 @@ void test('guest registration recovers after principal insertion but before sess
       return f.db.prepare(sql);
     },
   };
-  const lost = await f.oauth.complete(failedSessionDb, f.callback(first, 'lost-session'));
+  const lost = await f.oauth.completeCallback(failedSessionDb, f.callback(first, 'lost-session'));
   assert.equal(lost.status, 503);
   assert.equal(lost.headers.has('Set-Cookie'), false);
   assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_principals').get().n, 1);
@@ -240,7 +240,7 @@ void test('disabled or epoch-rotated principal cannot resume its original guest 
     }
     return f.db.prepare(sql);
   } };
-  assert.equal((await f.oauth.complete(noSession, f.callback(start, 'no-session-before-disable'))).status, 503);
+  assert.equal((await f.oauth.completeCallback(noSession, f.callback(start, 'no-session-before-disable'))).status, 503);
   f.sqlite.exec("UPDATE auth_principals SET status='disabled', auth_epoch=auth_epoch+1");
   const later = await beginGuest(f, id);
   const denied = await f.oauth.complete(f.db, f.callback(later, 'disabled-retry'));

@@ -3,13 +3,14 @@ import type { WorkoutCompletionDraft } from '../workoutSessionPreparation';
 import type { Exercise, UserData, WorkoutReadiness, WorkoutSession } from '../../types';
 import { mergeActivePains } from '../calc/workoutSession';
 import { applyDomainOperations, type DomainOperation } from '../sync/domainOperations';
+import { ACTIVE_WORKOUT_DRAFT } from '../sync/deviceStorageKeys';
 import { requireDate } from '../sync/domainOperations/validation';
 import { normalizeTimerSnapshot, stoppedWorkoutTimer, type WorkoutTimerSnapshot } from '../workoutTimerSnapshot';
 import { z } from '../zod';
 import { KindeDraftDiscarded, openKindeCatalogDraft, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
 import { parseKindeWorkoutSnapshot } from './kindeCandidateWorkoutSnapshot';
 
-export const WORKOUT_SLOT = 'draft:active-workout';
+export const WORKOUT_SLOT = ACTIVE_WORKOUT_DRAFT;
 
 const readinessRating = z.number().int().min(1).max(5).optional();
 const readinessSchema = z.object({
@@ -68,6 +69,10 @@ export const parseStoredWorkout = (value: unknown): StoredWorkout => storedSchem
 
 export type KindeWorkoutDraft = { close: () => void };
 
+export class KindeWorkoutDraftConflict extends Error {
+    constructor() { super('La seduta è cambiata nel diario online.'); }
+}
+
 function noteOperations(library: readonly Exercise[], notes: StoredWorkout['notes'], pick: 'base' | 'value'): DomainOperation[] {
     return Object.entries(notes).flatMap(([id, note]): DomainOperation[] => {
         const exercise = library.find(item => item.id === id);
@@ -78,14 +83,27 @@ function noteOperations(library: readonly Exercise[], notes: StoredWorkout['note
     });
 }
 
-function closingOperations({ workout, closure }: StoredWorkout, data: UserData): DomainOperation[] {
+function closingOperations({ workout, closure, online }: StoredWorkout, data: UserData): DomainOperation[] {
     const id = workout.id!;
     const active = data.activeWorkout?.id;
     if (closure?.kind === 'delete') return active === id ? [{ type: 'active-workout.set', workout: null, deletedWorkoutId: id }] : [];
+    if (online && active !== id) throw new KindeWorkoutDraftConflict();
+    // The same workout already in history only still needs its notes.
+    if (data.history?.some(item => item.id === id)) return [];
     // Another workout became active in the account: it stays, this one is history.
     if (active !== undefined && active !== id) return [{ type: 'history.upsert', workout }];
     return [{ type: 'workout.complete', workout, expectedActiveWorkoutId: id,
         activePains: mergeActivePains(data.activePains ?? [], workout.pains ?? []) }];
+}
+
+function historyDelivery(stored: StoredWorkout, data: UserData) {
+    const existing = data.history?.find(item => item.id === stored.workout.id);
+    if (!existing) return 'missing';
+    // The ID alone proves neither delivery of this copy nor delivery of its notes.
+    // A matching history row with notes still to apply is unfinished delivery, not a conflict.
+    if (!equal(existing, stored.workout)) return 'different';
+    return stored.closure?.kind === 'complete'
+        && noteOperations(data.library ?? [], stored.notes, 'value').length === 0 ? 'confirmed' : 'missing';
 }
 
 /** The one delivery of a workout ended on this device. Anything that changed
@@ -100,7 +118,11 @@ Promise<KindeCatalogDraftController<KindeWorkoutDraft>> {
     try {
         const stored = device.editable();
         if (!stored.closure) throw new Error('Seduta ancora in corso.');
-        if (data.history?.some(item => item.id === stored.workout.id) || !closingOperations(stored, data).length) {
+        const history = historyDelivery(stored, data);
+        if (history === 'different') throw new KindeWorkoutDraftConflict();
+        const pendingNotes = stored.closure?.kind === 'complete'
+            ? noteOperations(data.library ?? [], stored.notes, 'value') : [];
+        if (history === 'confirmed' || (!closingOperations(stored, data).length && pendingNotes.length === 0)) {
             device.discard();
             throw new KindeDraftDiscarded();
         }
@@ -108,13 +130,22 @@ Promise<KindeCatalogDraftController<KindeWorkoutDraft>> {
             handle: { close: device.close },
             prepare: (latest: UserData) => {
                 const submitted = device.editable();
+                const history = historyDelivery(submitted, latest);
+                if (history === 'different') throw new KindeWorkoutDraftConflict();
+                if (history === 'confirmed') {
+                    return { ...device.prepareCommit(submitted, []), shown: latest, writtenAt: submitted.closure?.writtenAt };
+                }
                 const notes = submitted.closure?.kind === 'complete' ? submitted.notes : {};
                 // Notes apply to the value they replaced: a later one written elsewhere wins.
                 const before = noteOperations(latest.library ?? [], notes, 'base');
                 const shown = before.length ? applyDomainOperations(latest, before) : latest;
                 return {
                     ...device.prepareCommit(submitted,
-                        [...closingOperations(submitted, shown), ...noteOperations(shown.library ?? [], notes, 'value')]),
+                        [...closingOperations(submitted, shown), ...noteOperations(shown.library ?? [], notes, 'value')],
+                        basis => {
+                            if (submitted.online && submitted.closure?.kind === 'complete'
+                                && basis.data.activeWorkout?.id !== submitted.workout.id) throw new KindeWorkoutDraftConflict();
+                        }),
                     shown, writtenAt: submitted.closure?.writtenAt,
                 };
             },

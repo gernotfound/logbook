@@ -7,7 +7,7 @@ import {
 } from '../../lib/auth/kindeCandidateClient';
 import { createKindeCandidateActivityReporter } from '../../lib/auth/kindeCandidateActivityReporter';
 import { matchesKindeEndedSession } from '../../lib/auth/kindeEndedSessionHint';
-import { forgetKindeWorkoutGrants } from '../../lib/auth/kindeWorkoutGrant';
+import { forgetKindeWorkoutGrants, prepareSupersededWorkoutCleanup } from '../../lib/auth/kindeWorkoutGrant';
 import { hasKindeSignOutRequest, observeKindeSignOutRequest } from '../../lib/auth/kindeSignOutRequest';
 import { readKindeCandidateIdentity } from '../../lib/auth/kindeCandidateIdentity';
 import { isKindeAccountLocalFitnessClear } from '../../lib/sync/kindeOwnerLocalFitnessFence';
@@ -55,7 +55,7 @@ export function useKindeAccountSession({
     });
     const [busy, setBusy] = useState(false);
     const askingToLeave = useRef(false);
-    const copyRemoved = useRef(false);
+    const signOutCopy = useRef<'removed' | 'still-here' | null>(null);
     const published = useRef(view);
     const mounted = useRef(false);
     const busyRef = useRef(false);
@@ -80,15 +80,15 @@ export function useKindeAccountSession({
         setView(next);
     }, []);
 
-    const refresh = useCallback(async (foreground = false, verifiedDenial?: PresenceFence) => {
+    const refresh = useCallback(async (foreground = false, verifiedDenial?: { fence: PresenceFence; superseded?: string }) => {
         // A foreground event during an unresolved read must not create another
         // pair of rate-limited session requests for the same cookie. A changed
         // cookie still invalidates the old read and starts a new generation.
         if (published.current.phase === 'checking' && observed.current?.stillCurrent()) return;
         const prior = published.current;
         const priorFence = observed.current;
-        const deniedCsrf = verifiedDenial && verifiedDenial === priorFence && verifiedDenial.stillCurrent()
-            ? verifiedDenial.csrfToken : null;
+        const deniedCsrf = verifiedDenial && verifiedDenial.fence === priorFence && verifiedDenial.fence.stillCurrent()
+            ? verifiedDenial.fence.csrfToken : null;
         const continuity = foreground && !identityOnly && candidatePreparationEnabled && candidateLifecycleEnabled
             && prior.phase === 'consent-confirmed' && priorFence?.csrfToken && priorFence.stillCurrent()
             && isKindeAccountLocalFitnessClear(userOwner(prior.principal.uid), prior.principal.healthConsentRevision)
@@ -102,29 +102,38 @@ export function useKindeAccountSession({
         const current = () => mounted.current && generation.current === token;
         publish({ phase: 'checking', generation: token });
         try {
-            const session = captureKindeCandidatePresenceFence({ stillCurrent: current });
+            let session = captureKindeCandidatePresenceFence({ stillCurrent: current });
             observed.current = session;
             // Before any answer about who is signed in, see settleKindeSignOut.
             const signOutRequest = hasKindeSignOutRequest() ? await observeKindeSignOutRequest() : null;
             if (!current()) return;
-            const settleSignOut = async (signedInUid: string | null) => {
+            const settleSignOut = async (signedInUid: string | null, preserveOnChange = true) => {
                 if (!signOutRequest) return null;
                 const { settleKindeSignOut } = await import('../../lib/auth/kindeSignOut');
-                return settleKindeSignOut(signOutRequest, signedInUid, session.stillCurrent);
+                return settleKindeSignOut(signOutRequest, signedInUid, session.stillCurrent, preserveOnChange);
             };
-            const publishSignedOut = async (sessionEnded: boolean) => {
-                const settled = await settleSignOut(null).catch(() => 'failed' as const);
-                if (!current()) return;
-                const removed = copyRemoved.current || settled === 'removed';
-                copyRemoved.current = false;
+            const publishSignedOut = async (sessionEnded: boolean, superseded?: string) => {
+                const cleanup = superseded && session.csrfToken
+                    ? await prepareSupersededWorkoutCleanup(session.csrfToken, superseded, session.stillCurrent).catch(() => null) : null;
+                const settled = await settleSignOut(null, !superseded).catch(() => 'failed' as const);
+                if (!session.stillCurrent()) return;
+                const accountCopy = settled === 'removed' ? 'removed' : signOutCopy.current
+                    ?? (settled === 'failed' || settled === 'kept' ? 'still-here' : null);
+                signOutCopy.current = null;
                 publish({ phase: 'signed-out', generation: token, sessionEnded,
-                    ...(removed ? { accountCopy: 'removed' } : settled === 'failed' ? { accountCopy: 'still-here' } : {}) });
+                    ...(accountCopy && { accountCopy }) });
+                // Publishing closes local editor leases. Wait for the workout
+                // lock only after that transition, under the same denied cookie.
+                if (cleanup) {
+                    await cleanup().catch(() => {});
+                    if (session.stillCurrent() && published.current.phase === 'signed-out') publish({ ...published.current });
+                }
             };
             if (activity.current && activity.current.csrf !== session.csrfToken) activity.current = null;
             // Reuse a verified identity denial only for its original cookie.
             // A new cookie needs the ordinary observer, not the old denial.
             if (deniedCsrf !== null && session.csrfToken === deniedCsrf) {
-                await publishSignedOut(true);
+                await publishSignedOut(true, verifiedDenial?.superseded);
                 return;
             }
             if (continuity && !signOutRequest && session.csrfToken === continuity.csrfToken) {
@@ -152,16 +161,19 @@ export function useKindeAccountSession({
                     return;
                 }
             }
-            const identity = await readKindeCandidateIdentity({ stillCurrent: session.stillCurrent });
+            const identity = await readKindeCandidateIdentity({ stillCurrent: current });
             if (!current()) return;
-            if (!session.stillCurrent()) throw new KindeCandidateBoundaryError();
+            // The first session read after OAuth plants CSRF. Recapture before
+            // the rest of this observation, including leftover cookies from logout.
+            session = captureKindeCandidatePresenceFence({ stillCurrent: current });
+            observed.current = session;
             if (identity.kind === 'signed-out') {
-                await publishSignedOut(session.csrfToken !== null);
+                await publishSignedOut(session.csrfToken !== null, identity.superseded);
                 return;
             }
             if (session.csrfToken === null) throw new KindeCandidateBoundaryError();
             const principal = identity.principal;
-            copyRemoved.current = false;
+            signOutCopy.current = null;
             if (signOutRequest) {
                 await settleSignOut(principal.uid);
                 if (!current()) return;
@@ -189,7 +201,7 @@ export function useKindeAccountSession({
                     if (!current()) return;
                     if (!session.stillCurrent()) throw new KindeCandidateBoundaryError();
                     if (confirmed.kind === 'signed-out') {
-                        await publishSignedOut(true);
+                        await publishSignedOut(true, confirmed.superseded);
                         return;
                     }
                 }
@@ -207,7 +219,10 @@ export function useKindeAccountSession({
             if (!current()) return;
             if (!session.stillCurrent()) throw new KindeCandidateBoundaryError();
             if (access.kind === 'signed-out') {
-                await publishSignedOut(true);
+                const identity = await readKindeCandidateIdentity({ stillCurrent: session.stillCurrent });
+                if (!session.stillCurrent()) return;
+                if (identity.kind !== 'signed-out') throw new KindeCandidateBoundaryError();
+                await publishSignedOut(true, identity.superseded);
                 return;
             }
             if (access.principal.uid !== principal.uid
@@ -499,7 +514,7 @@ export function useKindeAccountSession({
         try {
             const identity = await readKindeCandidateIdentity({ stillCurrent: current });
             if (identity.kind !== 'signed-out' || !current()) return false;
-            await refresh(false, session);
+            await refresh(false, { fence: session, superseded: identity.superseded });
             return !viewIsCurrent();
         } catch { return false; }
     };
@@ -633,7 +648,7 @@ export function useKindeAccountSession({
         if (!('principal' in view) || !canAct() || askingToLeave.current) return;
         const { uid } = view.principal;
         askingToLeave.current = true;
-        let choice: 'remove' | 'keep' | null;
+        let choice: import('./confirmKindeSignOut').KindeSignOutChoice;
         try {
             const { confirmKindeSignOut } = await import('./confirmKindeSignOut');
             choice = await confirmKindeSignOut(uid, viewIsCurrent);
@@ -658,9 +673,9 @@ export function useKindeAccountSession({
             const revoke = () => revokeKindeCandidateSession({ stillCurrent: viewIsCurrent, expectedCsrfToken });
             if (choice === 'keep') { await revoke(); return; }
             const { signOutAndRemoveAccountCopy } = await import('../../lib/auth/kindeSignOut');
-            copyRemoved.current = await signOutAndRemoveAccountCopy({
-                uid, revoke, stillCurrent: () => viewIsCurrent() && session.stillCurrent(),
-            });
+            signOutCopy.current = await signOutAndRemoveAccountCopy({
+                uid, copyProof: choice.copyProof, revoke, stillCurrent: () => viewIsCurrent() && session.stillCurrent(),
+            }) ? 'removed' : 'still-here';
         });
         if (completed && viewIsCurrent()) await refresh();
     };

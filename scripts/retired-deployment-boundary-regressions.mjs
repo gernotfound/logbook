@@ -29,6 +29,16 @@ void test('dangling symlinks never bypass retired deployment source detection', 
   }
 });
 
+void test('retired Firebase deployment files cannot reappear at the repository root', () => {
+  const root = mkdtempSync(join(tmpdir(), 'logbook-retired-firebase-'));
+  try {
+    writeFileSync(join(root, '.firebaserc'), '{"projects":{"default":"retired"}}\n');
+    assert.match(inspectRetiredDeploymentSources(root).join(' '), /retired Firebase deployment file/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 void test('retired cron credentials are not offered in development templates', () => {
   const env = readFileSync(new URL('../.env.example', import.meta.url), 'utf8');
   assert.doesNotMatch(env, /^CRON_SECRET\s*=/m);

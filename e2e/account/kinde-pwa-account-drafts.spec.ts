@@ -445,7 +445,7 @@ test('P4 reopens verified workout history and discards the conflicting edit', as
     });
 });
 
-test('P4 continues a workout after a sign-in elsewhere and keeps both sessions', async ({ browser }) => {
+test('P4 removes the local workout after a sign-in elsewhere and keeps the verified diary', async ({ browser }) => {
     test.setTimeout(120_000);
     await withKindeHostedPwa(browser, async ({ first, second, receipts }) => {
         await first.bringToFront();
@@ -469,7 +469,7 @@ test('P4 continues a workout after a sign-in elsewhere and keeps both sessions',
         await firstWorkout.getByRole('button', { name: 'Avvia recupero', exact: true }).click();
         await expect(firstWorkout.getByRole('button', { name: 'Pausa recupero' })).toBeVisible();
 
-        // The session belongs to the device where it is carried out.
+        // The newer login has the only valid account session.
         await second.bringToFront();
         await signIn(second);
         const secondWorkout = await open(second);
@@ -479,17 +479,15 @@ test('P4 continues a workout after a sign-in elsewhere and keeps both sessions',
 
         await first.bringToFront();
         await first.reload();
-        await expect(first.getByText(/allenamento non ancora salvato online su questo dispositivo/)).toBeVisible();
+        await expect.poll(() => first.evaluate(() => Object.keys(localStorage)
+            .some(key => key.endsWith(':sealed:draft:active-workout')))).toBe(false);
         await expect(firstWorkout).toHaveCount(0);
         await signIn(first);
         await open(first);
-        await expect(firstWorkout.getByRole('button', { name: 'Pausa recupero' })).toBeVisible();
+        await expect(firstWorkout.getByRole('button', { name: 'Allenamento libero', exact: true })).toBeVisible();
         expect(receipts()).toBe(1);
-        await finish(firstWorkout);
-        await expect.poll(receipts).toBe(2);
-        await firstWorkout.getByRole('dialog').getByRole('button', { name: 'Chiudi e torna alla Home' }).click();
         await openKindeAccountArchive(first, 'training', 'Storico');
-        await expect(first.getByText('2 sessioni registrate', { exact: true })).toBeVisible();
+        await expect(first.getByText('1 sessione registrata', { exact: true })).toBeVisible();
     });
 });
 

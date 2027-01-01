@@ -1,5 +1,5 @@
 import { createKindePrincipalProvisioner, KindePrincipalProvisionError } from './kinde-principal-provisioner.mjs';
-import { SESSION_COOKIE } from './session-gate.mjs';
+import { hashSessionSecret, SESSION_COOKIE } from './session-gate.mjs';
 import { issueVerifiedSession } from './session-issuer.mjs';
 import { createKindeDeletionReauthVerifier } from './kinde-login-proof.mjs';
 import { consumeKindeDeletionAttempt, saveKindeDeletionAttempt } from './kinde-deletion-attempts.mjs';
@@ -14,9 +14,13 @@ const DELETION_START_PATH = '/api/auth/kinde/deletion/start';
 const DELETION_CALLBACK_PATH = '/api/auth/kinde/deletion/callback';
 const REQUESTED_SCOPES = Object.freeze(['openid', 'email', 'profile']);
 const OAUTH_COOKIE = '__Host-logbook_oauth';
+const OAUTH_CLAIM_COOKIE = '__Host-logbook_oauth_claim';
+const OAUTH_PUBLICATION_COOKIE = '__Host-logbook_oauth_p';
 const DELETION_BROWSER_COOKIE = '__Host-logbook_delete_oauth';
 const DELETION_RECEIPT_COOKIE = '__Host-logbook_delete_receipt';
 const STATE_LIFETIME_MS = 10 * 60 * 1000;
+const CLAIM_LIFETIME_MS = 10 * 60 * 1000;
+const MAX_OAUTH_CLAIMS = 8;
 const TOKEN_BODY_LIMIT = 16384;
 const LOGIN_TOKEN_EXCHANGE_TIMEOUT_MS = 10_000;
 const MAX_PROVIDER_JSON_CHUNKS = 256;
@@ -91,6 +95,75 @@ function browserCookie(header, name = OAUTH_COOKIE) {
   if (cookies.length !== 1) return null;
   const value = cookies[0].slice(name.length + 1);
   return canonicalToken(value) ? value : null;
+}
+
+function oauthClaimBundles(header) {
+  if (header == null || header === '') return [];
+  if (typeof header !== 'string' || header.length > 4096) return null;
+  const cookies = header.split(';').map(value => value.trim())
+    .filter(value => value.startsWith(OAUTH_CLAIM_COOKIE + '='));
+  if (cookies.length === 0) return [];
+  if (cookies.length !== 1) return null;
+  const tokens = cookies[0].slice(OAUTH_CLAIM_COOKIE.length + 1).split('.');
+  if (tokens.length < 3 || tokens.length > MAX_OAUTH_CLAIMS * 3 || tokens.length % 3 !== 0
+    || tokens.some(token => !canonicalToken(token))
+    || new Set(tokens).size !== tokens.length) return null;
+  const bundles = [];
+  for (let index = 0; index < tokens.length; index += 3) {
+    bundles.push({ claim: tokens[index], session: tokens[index + 1], csrf: tokens[index + 2] });
+  }
+  return bundles;
+}
+
+function publicationCookieName(startSeq) {
+  return Number.isSafeInteger(startSeq) && startSeq > 0 ? OAUTH_PUBLICATION_COOKIE + startSeq : null;
+}
+
+function oauthPublicationBundle(header, startSeq) {
+  const name = publicationCookieName(startSeq);
+  if (!name || header == null || header === '') return null;
+  if (typeof header !== 'string' || header.length > 4096) return null;
+  const cookies = header.split(';').map(value => value.trim())
+    .filter(value => value.startsWith(name + '='));
+  if (cookies.length !== 1) return null;
+  const tokens = cookies[0].slice(name.length + 1).split('.');
+  if (tokens.length !== 3 || tokens.some(token => !canonicalToken(token))
+    || new Set(tokens).size !== tokens.length) return null;
+  return { claim: tokens[0], session: tokens[1], csrf: tokens[2] };
+}
+
+function cookieToken(setCookie, name) {
+  if (typeof setCookie !== 'string' || !setCookie.startsWith(name + '=')) return null;
+  const token = setCookie.slice(name.length + 1).split(';')[0];
+  return canonicalToken(token) ? token : null;
+}
+
+function sessionSetCookies(sessionToken, csrfToken) {
+  return [
+    SESSION_COOKIE + '=' + sessionToken +
+      '; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=' + (7 * 24 * 60 * 60),
+    '__Host-logbook_csrf=' + csrfToken +
+      '; Path=/; Secure; SameSite=Lax; Max-Age=' + (7 * 24 * 60 * 60),
+  ];
+}
+
+const MAX_DELETION_RECEIPTS = 16;
+
+/** Previous deletion receipts stay in the same HttpOnly cookie so a later
+ * request cannot hide an earlier accepted capability. A malformed cookie
+ * fails closed instead of dropping those tokens. */
+function deletionReceiptTokens(header) {
+  if (header == null || header === '') return [];
+  if (typeof header !== 'string' || header.length > 4096) return null;
+  const cookies = header.split(';').map(value => value.trim())
+    .filter(value => value.startsWith(DELETION_RECEIPT_COOKIE + '='));
+  if (cookies.length === 0) return [];
+  if (cookies.length !== 1) return null;
+  const tokens = cookies[0].slice(DELETION_RECEIPT_COOKIE.length + 1).split('.');
+  if (tokens.length < 1 || tokens.length > MAX_DELETION_RECEIPTS
+    || tokens.some(token => !canonicalToken(token))
+    || new Set(tokens).size !== tokens.length) return null;
+  return tokens;
 }
 
 function requireConfiguration(config, callbackPath = CALLBACK_PATH) {
@@ -359,9 +432,24 @@ export function createKindeOAuthFlow(configuration, {
       ).bind(now).run();
       if (pruned?.success !== true || !Number.isSafeInteger(pruned.meta?.changes)
         || pruned.meta.changes < 0 || pruned.meta.changes > 16) throw new KindeOAuthError();
+      const prunedClaims = await primary.prepare(
+        'DELETE FROM auth_oauth_session_claims WHERE claim_hash IN (SELECT claim_hash FROM auth_oauth_session_claims WHERE expires_at_ms <= ? ORDER BY expires_at_ms LIMIT 16)'
+      ).bind(now).run();
+      if (prunedClaims?.success !== true || !Number.isSafeInteger(prunedClaims.meta?.changes)
+        || prunedClaims.meta.changes < 0 || prunedClaims.meta.changes > 16) throw new KindeOAuthError();
+      // Concurrent tabs can share a millisecond. A per-browser counter is the
+      // publication order, including a login already claimed after consume.
+      const started = await primary.prepare(`
+        INSERT INTO auth_oauth_browser_starts (browser_hash, start_seq) VALUES (?, 1)
+        ON CONFLICT(browser_hash) DO UPDATE SET start_seq = start_seq + 1
+        RETURNING start_seq
+      `).bind(browserHash).first();
+      if (!started || !Number.isSafeInteger(started.start_seq) || started.start_seq < 1) {
+        throw new KindeOAuthError();
+      }
       const inserted = await primary.prepare(
-        'INSERT INTO auth_oauth_attempts (state_hash, browser_hash, code_verifier, nonce, issued_at_ms, expires_at_ms, guest_transfer_hash) VALUES (?, ?, ?, ?, ?, ?, ?)'
-      ).bind(stateHash, browserHash, verifier, nonce, now, now + STATE_LIFETIME_MS, guestTransferHash).run();
+        'INSERT INTO auth_oauth_attempts (state_hash, browser_hash, code_verifier, nonce, issued_at_ms, expires_at_ms, guest_transfer_hash, start_seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+      ).bind(stateHash, browserHash, verifier, nonce, now, now + STATE_LIFETIME_MS, guestTransferHash, started.start_seq).run();
       if (inserted?.success !== true || inserted.meta?.changes !== 1) throw new KindeOAuthError();
       // A seal between the first proof and the persisted attempt must never
       // yield a redirect. The unreturned PKCE attempt expires normally.
@@ -405,9 +493,11 @@ export function createKindeOAuthFlow(configuration, {
       // concurrent callback can receive a verifier; ambiguous results never
       // trigger exchange or issuance. An OAuth error also consumes its state.
       const saved = await db.withSession('first-primary').prepare(
-        'DELETE FROM auth_oauth_attempts WHERE state_hash = ? AND browser_hash = ? AND expires_at_ms > ? RETURNING code_verifier, nonce, guest_transfer_hash'
+        'DELETE FROM auth_oauth_attempts WHERE state_hash = ? AND browser_hash = ? AND expires_at_ms > ? RETURNING code_verifier, nonce, guest_transfer_hash, issued_at_ms, start_seq'
       ).bind(stateHash, browserHash, Date.now()).first();
       if (!saved || !canonicalToken(saved.code_verifier) || !canonicalToken(saved.nonce)
+        || !Number.isSafeInteger(saved.issued_at_ms) || saved.issued_at_ms < 1
+        || !Number.isSafeInteger(saved.start_seq) || saved.start_seq < 1
         || (saved.guest_transfer_hash !== null
           && (!GUEST_TRANSFER_HASH.test(saved.guest_transfer_hash) || input.shortcut !== null))) {
         return denied(400);
@@ -452,24 +542,131 @@ export function createKindeOAuthFlow(configuration, {
       phase = 'session';
       // Denial may survive an application D1 rollback. No cookie may be
       // delivered without fresh Recovery proof on both sides of issuance.
-      if (requireAccountAccess !== null) await requireAccountAccess(principal.uid);
-      const issued = await issueVerifiedSession(db, principal.uid, saved.guest_transfer_hash);
-      if (!issued || !Array.isArray(issued.setCookies) || issued.setCookies.length !== 2) {
-        throw new KindeOAuthError();
-      }
-      if (requireAccountAccess !== null) await requireAccountAccess(principal.uid);
+      if (typeof requireAccountAccess === 'function') await requireAccountAccess(principal.uid);
+      // A slower callback from an earlier tab must not replace the session a
+      // later attempt already published for this browser.
+      const publishedAt = Date.now();
+      const claimed = await db.withSession('first-primary').prepare(`
+        INSERT INTO auth_oauth_publications (
+          browser_hash, start_seq, attempt_state_hash, published_at_ms
+        ) VALUES (?, ?, ?, ?)
+        ON CONFLICT(browser_hash) DO UPDATE SET
+          start_seq = excluded.start_seq,
+          attempt_state_hash = excluded.attempt_state_hash,
+          published_at_ms = excluded.published_at_ms
+        WHERE excluded.start_seq > auth_oauth_publications.start_seq
+        RETURNING attempt_state_hash
+      `).bind(browserHash, saved.start_seq, stateHash, publishedAt).first();
       const headers = noStoreHeaders();
       // Only a fixed destination bound to the consumed state can affect navigation.
       // The app must still read back identity, consent and archive readiness.
       headers.set('Location', config.appOrigin + (input.shortcut === null ? '/' : '/?tab=' + input.shortcut));
-      for (const cookie of issued.setCookies) headers.append('Set-Cookie', cookie);
+      if (!claimed || claimed.attempt_state_hash !== stateHash) {
+        return new Response(null, { status: 303, headers });
+      }
+      const issued = await issueVerifiedSession(db, principal.uid, saved.guest_transfer_hash);
+      if (!issued || !Array.isArray(issued.setCookies) || issued.setCookies.length !== 2) {
+        throw new KindeOAuthError();
+      }
+      const sessionToken = cookieToken(issued.setCookies[0], SESSION_COOKIE);
+      const csrfToken = cookieToken(issued.setCookies[1], '__Host-logbook_csrf');
+      if (!sessionToken || !csrfToken) throw new KindeOAuthError();
+      if (typeof requireAccountAccess === 'function') await requireAccountAccess(principal.uid);
+      // Session cookies are issued only when the landing page claims this
+      // publication. A delayed callback can refresh the claim cookie, never
+      // the session cookies of a newer login.
+      const previousClaims = oauthClaimBundles(request.headers.get('cookie'));
+      if (previousClaims === null) throw new KindeOAuthError();
+      const claim = randomSecret();
+      const bundles = [{ claim, session: sessionToken, csrf: csrfToken },
+        ...previousClaims.filter(bundle => bundle.claim !== claim)];
+      if (bundles.length > MAX_OAUTH_CLAIMS) throw new KindeOAuthError();
+      const claimHash = await digestHex(claim);
+      const expiresAt = publishedAt + CLAIM_LIFETIME_MS;
+      if (!Number.isSafeInteger(expiresAt) || expiresAt <= publishedAt) throw new KindeOAuthError();
+      const storedClaim = await db.withSession('first-primary').prepare(`
+        INSERT INTO auth_oauth_session_claims (
+          claim_hash, browser_hash, attempt_state_hash, uid, guest_transfer_hash,
+          session_token_hash, csrf_token_hash, expires_at_ms
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `).bind(claimHash, browserHash, stateHash, principal.uid, saved.guest_transfer_hash,
+        await hashSessionSecret(sessionToken), await hashSessionSecret(csrfToken), expiresAt).run();
+      if (storedClaim?.success !== true || storedClaim.meta?.changes !== 1) throw new KindeOAuthError();
+      if (typeof requireAccountAccess === 'function') await requireAccountAccess(principal.uid);
+      headers.append('Set-Cookie', OAUTH_CLAIM_COOKIE + '='
+        + bundles.flatMap(bundle => [bundle.claim, bundle.session, bundle.csrf]).join('.')
+        + '; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=' + (CLAIM_LIFETIME_MS / 1000));
+      // A delayed older callback can replace the shared claim cookie. This
+      // publication cookie keeps the current tokens under a name that older
+      // response cannot overwrite.
+      headers.append('Set-Cookie', publicationCookieName(saved.start_seq) + '='
+        + [claim, sessionToken, csrfToken].join('.')
+        + '; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=' + (CLAIM_LIFETIME_MS / 1000));
       return new Response(null, { status: 303, headers });
     } catch {
       return denied(503, phase);
     }
   }
 
-  return Object.freeze({ start, complete });
+  async function claimSession(db, request) {
+    if (!db || typeof db.withSession !== 'function') return null;
+    const cookie = request.headers.get('cookie');
+    const bundles = oauthClaimBundles(cookie);
+    const browser = browserCookie(cookie);
+    if (!bundles || !browser) return null;
+    try {
+      const browserHash = await digestHex(browser);
+      const publication = await db.withSession('first-primary').prepare(
+        'SELECT attempt_state_hash, start_seq FROM auth_oauth_publications WHERE browser_hash = ?'
+      ).bind(browserHash).first();
+      if (!publication || typeof publication.attempt_state_hash !== 'string'
+        || !Number.isSafeInteger(publication.start_seq) || publication.start_seq < 1) return null;
+      const published = oauthPublicationBundle(cookie, publication.start_seq);
+      const candidates = published
+        ? [published, ...bundles.filter(bundle => bundle.claim !== published.claim)]
+        : bundles;
+      const now = Date.now();
+      for (const bundle of candidates) {
+        const claimHash = await digestHex(bundle.claim);
+        // Concurrent tabs can present the same claim before either response
+        // plants the session cookies. Both reads must receive those cookies.
+        // A revoked session must not be replayed from a delayed claim cookie.
+        const saved = await db.withSession('first-primary').prepare(`
+          SELECT c.uid, c.guest_transfer_hash FROM auth_oauth_session_claims c
+          JOIN auth_sessions s ON s.token_hash = c.session_token_hash AND s.csrf_hash = c.csrf_token_hash
+          WHERE c.claim_hash = ? AND c.browser_hash = ? AND c.attempt_state_hash = ? AND c.expires_at_ms > ?
+            AND c.session_token_hash = ? AND c.csrf_token_hash = ? AND s.revoked_at_ms IS NULL
+        `).bind(claimHash, browserHash, publication.attempt_state_hash, now,
+          await hashSessionSecret(bundle.session), await hashSessionSecret(bundle.csrf)).first();
+        if (!saved || typeof saved.uid !== 'string' || saved.uid.length < 1) continue;
+        if (saved.guest_transfer_hash !== null
+          && (typeof saved.guest_transfer_hash !== 'string'
+            || !GUEST_TRANSFER_HASH.test(saved.guest_transfer_hash))) {
+          return null;
+        }
+        if (typeof requireAccountAccess === 'function') await requireAccountAccess(saved.uid);
+        return sessionSetCookies(bundle.session, bundle.csrf);
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
+  return Object.freeze({ start, complete, claimSession });
+}
+
+/** Claim a published OAuth login without constructing the hosted flow. */
+export async function claimKindeOAuthSession(db, request, requireAccountAccess = null) {
+  const flow = createKindeOAuthFlow({
+    issuer: 'https://claim.invalid', clientId: 'claim-client',
+    clientSecret: 'claim-secret-value', apiAudience: 'claim-audience',
+    appOrigin: 'https://claim.invalid',
+  }, {
+    rateLimit: async () => true,
+    requireAccountAccess,
+  });
+  return flow.claimSession(db, request);
 }
 
 /**
@@ -528,6 +725,10 @@ export function createKindeDeletionOAuthFlow(configuration, { rateLimit, fetchIm
       // random proof is bound to this OAuth state in the primary D1.
       const browser = randomSecret();
       const browserHash = await digestHex(browser);
+      const previousReceipts = deletionReceiptTokens(cookie);
+      if (previousReceipts === null) return denied(403);
+      const receiptTokens = [browser, ...previousReceipts.filter(token => token !== browser)];
+      if (receiptTokens.length > MAX_DELETION_RECEIPTS) return denied(503);
       const stateHash = await stateDigest(state, generation);
       await requireCurrentGeneration(generation);
       const saved = await saveKindeDeletionAttempt(db, {
@@ -546,7 +747,8 @@ export function createKindeDeletionOAuthFlow(configuration, { rateLimit, fetchIm
         '; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=300');
       // Stored before the provider redirect: a lost callback response cannot
       // strand the owner after their login session has been disabled.
-      headers.append('Set-Cookie', DELETION_RECEIPT_COOKIE + '=' + browser +
+      // Earlier receipt tokens remain after the newest one.
+      headers.append('Set-Cookie', DELETION_RECEIPT_COOKIE + '=' + receiptTokens.join('.') +
         '; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=3888000');
       // The cookie is the capability. Its digest only lets the PWA record
       // which authenticated local owner initiated this particular request.

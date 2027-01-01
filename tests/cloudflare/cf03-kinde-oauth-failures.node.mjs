@@ -110,7 +110,7 @@ void test('one-use OAuth failures reveal only a bounded phase after browser-stat
       }
       return originalPrepare.call(this, sql);
     };
-    const response = await f.oauth.complete(f.db, f.callback(attempt, 'synthetic-session-failure'));
+    const response = await f.oauth.completeCallback(f.db, f.callback(attempt, 'synthetic-session-failure'));
     assert.equal(response.status, 503);
     assert.deepEqual(await response.json(), {
       error: 'authentication-unavailable', phase: 'session',

@@ -503,6 +503,8 @@ export async function openKindeOnlineFitnessRealm({
         if (foregroundCheck && !await foregroundCheck) throw new KindeCandidateBoundaryError();
         const active = Object.values(drafts).find(draft => draft.handle === handle);
         if (busy || !visible || !viewPermitted() || !active) throw new KindeCandidateBoundaryError();
+        // Validation and conflict checks must not close the editor: a rejected
+        // prepare leaves the same handle writable so the person can correct it.
         const observed = visible.data;
         const { operation, beforeCommit, clearAfterCommit, sentCopy, verifyConfirmed, shown = observed, writtenAt } =
             (prepare ?? active.prepare)(observed);

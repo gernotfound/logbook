@@ -392,6 +392,9 @@ test('reads Kinde training history and report without writing another owner\'s d
         await expect(first.getByRole('menuitem', { name: 'Vedi report' })).toBeVisible();
         await expect(first.getByRole('menuitem', { name: 'Elimina allenamento' })).toBeVisible();
         await expect(first.getByRole('menuitem', { name: 'Modifica allenamento' })).toBeVisible();
+        // On a narrow WebKit viewport the open menu covers the card centre.
+        await first.keyboard.press('Escape');
+        await expect(first.getByRole('menu', { name: 'Opzioni' })).toHaveCount(0);
         await card.click();
         const report = first.getByRole('dialog', { name: 'Sessione Kinde' });
         await expect(report).toBeVisible();

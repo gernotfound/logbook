@@ -25,7 +25,7 @@ export function decodeDeviceRecord<T>(copy: UnreadableDeviceCopy, decode: () => 
 }
 
 /** One owner record, available only during one verified editor lease. */
-export function openScopedDeviceRecord(owner: string, name: string, permitsLease: () => boolean) {
+export function openScopedDeviceRecord(owner: string, name: string, permitsLease: () => boolean, waitSignal?: AbortSignal) {
     const sealedKey = protectedDeviceKey(name, owner);
     const locks = navigator.locks;
     return new Promise<{
@@ -37,7 +37,9 @@ export function openScopedDeviceRecord(owner: string, name: string, permitsLease
         close: () => Promise<void>;
     }>((resolve, reject) => {
         if (!locks?.request || !permitsLease()) throw new LocalVaultLockedError();
-        const request: Promise<void> = locks.request(sealedKey, { mode: 'exclusive', ifAvailable: true }, async lock => {
+        const request: Promise<void> = locks.request(sealedKey, {
+            mode: 'exclusive', ...(waitSignal ? { signal: waitSignal } : { ifAvailable: true }),
+        }, async lock => {
             if (!lock) throw new Error('La bozza è aperta in un’altra scheda.');
             assertNoLocalPurge(owner);
             const vault = readVaultControl(owner);

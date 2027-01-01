@@ -1,13 +1,11 @@
 import { decodeDeviceRecord, openScopedDeviceRecord, UnreadableDeviceRecordError } from './scopedDeviceRecord';
 import { openScopedDatedDraft } from './scopedDatedDraft';
-import { ACCOUNT_EDITOR_DRAFT_KEYS } from './deviceStorageKeys';
+import { ACCOUNT_EDITOR_DRAFT_KEYS, ACTIVE_WORKOUT_DRAFT } from './deviceStorageKeys';
 import { decodeWorkoutRecoveryDraft } from './workoutRecoveryDraftRecord';
 import { stableStorageKeyInventory } from './stableStorageKeyInventory';
 
 const DATED_DRAFT = /^draft:activity-(?:steps|cardio):[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
-// A workout lives only on this device until it ends (PO 2026-12-24): signing
-// in again, or elsewhere, must not cost the person the session in progress.
-const catalogDrafts = new Set<string>(ACCOUNT_EDITOR_DRAFT_KEYS.filter(name => name !== 'draft:active-workout'));
+const catalogDrafts = new Set<string>(ACCOUNT_EDITOR_DRAFT_KEYS);
 
 function editorDraftNames(owner: string): string[] {
     if (typeof localStorage === 'undefined') return [];
@@ -23,7 +21,8 @@ function editorDraftNames(owner: string): string[] {
 
 /**
  * Drop editor input of a replaced session that the user never saved. A draft
- * with an attempt was saved: the merge of that save decides its outcome. An
+ * with an attempt was saved: the merge of that save decides its outcome. The
+ * old workout slot always gives way to the verified session and cloud. An
  * unreadable copy stays where it is and must not keep the whole diary closed:
  * its editor reports it and lets its owner drop it. Any other failure stops the
  * replacement before the new session witness is stored.
@@ -41,8 +40,13 @@ export async function discardUnsentDraftsOfReplacedSession({
     }
 }
 
-async function discardUnsentDraft({ name, owner, consentRevision, permitted }: {
-    name: string; owner: string; consentRevision: number; permitted: () => boolean;
+export function discardWorkoutOfReplacedSession(owner: string, consentRevision: number, permitted: () => boolean) {
+    return discardUnsentDraft({ name: ACTIVE_WORKOUT_DRAFT, owner, consentRevision, permitted,
+        waitSignal: AbortSignal.timeout(5000) });
+}
+
+async function discardUnsentDraft({ name, owner, consentRevision, permitted, waitSignal }: {
+    name: string; owner: string; consentRevision: number; permitted: () => boolean; waitSignal?: AbortSignal;
 }) {
     if (DATED_DRAFT.test(name)) {
         const draft = await openScopedDatedDraft({ name, owner, revision: consentRevision, permitted });
@@ -58,12 +62,12 @@ async function discardUnsentDraft({ name, owner, consentRevision, permitted }: {
         }
         return;
     }
-    const device = await openScopedDeviceRecord(owner, name, permitted);
+    const device = await openScopedDeviceRecord(owner, name, permitted, waitSignal);
     try {
         const { raw, plaintext } = device.read();
         if (raw === null || plaintext === null) return;
-        const { onlineAttempt } = decodeDeviceRecord({ name, raw }, () => decodeWorkoutRecoveryDraft(plaintext, name, owner));
-        if (!onlineAttempt) device.replace(raw, null);
+        const { onlineAttempt, revision } = decodeDeviceRecord({ name, raw }, () => decodeWorkoutRecoveryDraft(plaintext, name, owner));
+        if (name === ACTIVE_WORKOUT_DRAFT ? revision === consentRevision : !onlineAttempt) device.replace(raw, null);
     } finally {
         await device.close();
     }

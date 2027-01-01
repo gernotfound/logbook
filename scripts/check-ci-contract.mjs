@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { regressionScriptPath } from './verify-main-release-regressions.mjs';
 import { checkProductionBuildSecrets } from './check-production-build-secrets.mjs';
+import { checkGithubActionPins, readWorkflowSources, reviewedActionPins } from './check-github-action-pins.mjs';
 
 const workflowPath = '.github/workflows/verification.yml';
 const failures = [];
@@ -12,6 +13,16 @@ if (!existsSync(workflowPath)) {
 }
 
 const workflow = readFileSync(workflowPath, 'utf8');
+if (Object.keys(reviewedActionPins).length < 1) {
+  failures.push('GitHub Action pin review is empty');
+}
+failures.push(...checkGithubActionPins(readWorkflowSources()));
+const pinRegressions = spawnSync(process.execPath, ['--test', 'scripts/check-github-action-pins-regressions.mjs'], {
+  encoding: 'utf8',
+});
+if (pinRegressions.status !== 0) {
+  failures.push('GitHub Action pin regressions failed');
+}
 const cloudflareWorkflow = readFileSync('.github/workflows/cloudflare-candidate.yml', 'utf8');
 failures.push(...checkProductionBuildSecrets(cloudflareWorkflow));
 const packageJson = JSON.parse(readFileSync('package.json', 'utf8'));
@@ -228,14 +239,14 @@ for (const step of checkoutSteps) {
 if (prCheckouts !== 2 || codeqlCheckouts !== 1 || mainCheckouts !== 1) {
   failures.push('Checkout policy: expected two full-history PR checkouts, CodeQL and one main release checkout');
 }
-requirePattern('Node setup action pin', workflow, /^        uses: actions\/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7\s*$/m);
+requirePattern('Node setup action pin', workflow, /^        uses: actions\/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7\.1\.0\s*$/m);
 requirePattern('Node 24 runtime', workflow, /^          node-version: ['"]?24['"]?\s*$/m);
 requirePattern('npm cache', workflow, /^          cache: npm\s*$/m);
 const preinstallReviews = workflow.match(/^      - name: Reject unreviewed dependency install scripts\n        run: node scripts\/check-install-scripts\.mjs$/gm) ?? [];
 if (preinstallReviews.length !== 2) failures.push('Missing pre-install lifecycle review in one or more CI jobs');
 const dependencyInstalls = workflow.match(/^        run: npm ci\s*$/gm) ?? [];
 if (dependencyInstalls.length !== 2) failures.push(`dependency install: expected matrix + E2E npm ci steps, found ${dependencyInstalls.length}`);
-requirePattern('failure artifact action pin', workflow, /^        uses: actions\/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7\s*$/m);
+requirePattern('failure artifact action pin', workflow, /^        uses: actions\/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7\.0\.2\s*$/m);
 requirePattern('exact event SHA binding', workflow, /^      EXPECTED_SHA: \$\{\{ github\.event\.pull_request\.head\.sha \|\| github\.sha \}\}\s*$/m);
 requirePattern('Gitleaks event base binding', workflow, /^      GITLEAKS_BASE_SHA: \$\{\{ github\.event\.pull_request\.base\.sha \|\| github\.event\.before \}\}\s*$/m);
 requirePattern('trusted quality baseline event binding', workflow, /^      QUALITY_BASE_SHA: \$\{\{ github\.event\.pull_request\.base\.sha \|\| '' \}\}\s*$/m);
@@ -282,7 +293,7 @@ for (const line of workflow.match(/^\s+if:\s*.+$/gm) ?? []) {
 const coreOnlyConditions = workflow.match(/^        if: matrix\.id == 'core'\s*$/gm) ?? [];
 if (coreOnlyConditions.length !== 2) failures.push('SBOM: exactly two core-only conditions required');
 requirePattern('core-only CycloneDX generation', workflow, /^      - name: Generate CycloneDX dependency SBOM\n        if: matrix\.id == 'core'\n        shell: bash\n        run: npm sbom --sbom-format cyclonedx --sbom-type application > sbom\.cdx\.json\s*$/m);
-requirePattern('core-only SBOM upload action pin', workflow, /^      - name: Upload dependency SBOM\n        if: matrix\.id == 'core'\n        uses: actions\/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7\s*$/m);
+requirePattern('core-only SBOM upload action pin', workflow, /^      - name: Upload dependency SBOM\n        if: matrix\.id == 'core'\n        uses: actions\/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7\.0\.2\s*$/m);
 
 const includeMatch = workflow.match(/^        include:\s*\n([\s\S]*?)(?=^    env:)/m);
 if (!includeMatch) {

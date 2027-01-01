@@ -28,7 +28,9 @@ const MAX_SCAN_PAGES = 1024;
 const MAX_EXPORT_SCAN_BYTES = 64 * 1024 * 1024;
 // The Worker accepts at most eight documents of 950 KB per read/page.
 // Bound response memory without rejecting a legitimate maximum-size page.
-const MAX_DOCUMENT_RESPONSE_BYTES = SCAN_PAGE_SIZE * 950_000 + 16_384;
+const MAX_ENVELOPE_BYTES = 950_000;
+const MAX_PAGE_METADATA_BYTES = 16_384;
+const MAX_DOCUMENT_RESPONSE_BYTES = SCAN_PAGE_SIZE * MAX_ENVELOPE_BYTES + MAX_PAGE_METADATA_BYTES;
 const MAX_RESPONSE_CHUNKS = 32_768;
 const CLOUD_REQUEST_TIMEOUT_MS = 15_000;
 const DOCUMENT_PATH = /^(?:(?:history_months|nutrition_months)\/\d{4}-(?:0[1-9]|1[0-2]))?$/;
@@ -37,7 +39,7 @@ const DOCUMENT_PATH = /^(?:(?:history_months|nutrition_months)\/\d{4}-(?:0[1-9]|
  * Bound every response before JSON allocation. A failed or partial read is
  * never evidence of an empty account.
  */
-async function readBoundedResponse(response: Response, maxBytes: number): Promise<unknown> {
+async function readBoundedResponse(response: Response, maxBytes: number): Promise<{ value: unknown; bytes: number }> {
     const declared = response.headers.get('content-length');
     if (declared !== null && (!/^\d+$/.test(declared) || Number(declared) > maxBytes)
         || response.body === null) {
@@ -68,7 +70,7 @@ async function readBoundedResponse(response: Response, maxBytes: number): Promis
             bytes.set(chunk, offset);
             offset += chunk.byteLength;
         }
-        return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) as unknown;
+        return { value: JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) as unknown, bytes: length };
     } catch {
         throw new KindeCandidateBoundaryError(0);
     } finally {
@@ -88,7 +90,7 @@ function safeRevision(value: unknown): value is number {
 // A complete read is only authoritative with bounded, monotonic, revision-
 // pinned pages of an account that uses the current write protocol.
 async function collectCompleteScan(
-    fetchPage: (after: string | null, revision: number | null) => Promise<unknown>,
+    fetchPage: (after: string | null, revision: number | null) => Promise<{ value: unknown; bytes: number }>,
     maxCollectedBytes: number,
 ): Promise<KindeCandidateRightsScan> {
     if (!Number.isSafeInteger(maxCollectedBytes)
@@ -101,9 +103,10 @@ async function collectCompleteScan(
     let consentRevision: number | null = null;
     let recoveryGeneration: number | undefined;
     const documents: KindeCandidateRightsScan['documents'] = [];
+    const encoder = new TextEncoder();
     let collectedBytes = 0;
     for (let index = 0; index < MAX_SCAN_PAGES; index += 1) {
-        const value = await fetchPage(after, expectedRevision);
+        const { value, bytes } = await fetchPage(after, expectedRevision);
         if (!isRecord(value) || !safeRevision(value.revision)
             || !safeRevision(value.fenceEpoch)
             || !safeRevision(value.consentRevision) || value.consentRevision < 1
@@ -120,6 +123,7 @@ async function collectCompleteScan(
             throw new KindeCandidateBoundaryError(0);
         }
         const page: KindeCandidateRightsScan['documents'] = [];
+        let envelopeBytes = 0;
         let previous = after;
         for (const item of value.documents) {
             if (!isRecord(item) || typeof item.path !== 'string'
@@ -129,6 +133,9 @@ async function collectCompleteScan(
                 || item.revision > value.revision || !isRecord(item.document)) {
                 throw new KindeCandidateBoundaryError(0);
             }
+            const size = encoder.encode(JSON.stringify(item.document)).byteLength;
+            if (size > MAX_ENVELOPE_BYTES) throw new KindeCandidateBoundaryError(0);
+            envelopeBytes += size;
             page.push({ path: item.path, revision: item.revision, document: item.document });
             previous = item.path;
         }
@@ -136,18 +143,14 @@ async function collectCompleteScan(
             || (!value.complete && (page.length !== SCAN_PAGE_SIZE || value.nextAfter !== previous))) {
             throw new KindeCandidateBoundaryError(0);
         }
-        // Bound aggregate export memory before retaining another page;
-        // per-response limits alone permit thousands of large pages.
-        let pageBytes: number;
-        try {
-            pageBytes = new TextEncoder().encode(JSON.stringify(value)).byteLength;
-        } catch {
+        // D1's account limit counts stored envelopes. The HTTP framing has
+        // its own per-page cap, so it cannot consume the account budget.
+        const metadataBytes = bytes - envelopeBytes;
+        if (envelopeBytes > maxCollectedBytes - collectedBytes
+            || metadataBytes < 0 || metadataBytes > MAX_PAGE_METADATA_BYTES) {
             throw new KindeCandidateBoundaryError(0);
         }
-        if (pageBytes > maxCollectedBytes - collectedBytes) {
-            throw new KindeCandidateBoundaryError(0);
-        }
-        collectedBytes += pageBytes;
+        collectedBytes += envelopeBytes;
         documents.push(...page);
         expectedRevision = value.revision as number;
         fenceEpoch = value.fenceEpoch as number;

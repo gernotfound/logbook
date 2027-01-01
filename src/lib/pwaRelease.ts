@@ -72,40 +72,48 @@ export async function observePublishedRelease(signal?: AbortSignal): Promise<Pub
 }
 
 /** A response comes from the specific worker's cached navigation shell, not the live URL. */
-export async function workerMatchesRelease(
-  worker: ServiceWorker, expected: PWARelease, signal?: AbortSignal,
+export async function readWorkerRelease(
+  worker: ServiceWorker, signal?: AbortSignal,
   requiredState: 'activated' | 'installed' = 'activated',
-): Promise<boolean> {
-  if (signal?.aborted || worker.state !== requiredState || typeof MessageChannel === 'undefined') return false;
-  return new Promise<boolean>(resolve => {
+): Promise<PWARelease | null> {
+  if (signal?.aborted || worker.state !== requiredState || typeof MessageChannel === 'undefined') return null;
+  return new Promise<PWARelease | null>(resolve => {
     const channel = new MessageChannel();
     let settled = false;
-    const finish = (matches: boolean) => {
+    const finish = (release: PWARelease | null) => {
       if (settled) return;
       settled = true;
       clearTimeout(timeout);
       signal?.removeEventListener('abort', onAbort);
       channel.port1.close();
-      resolve(matches);
+      resolve(release);
     };
-    const onAbort = () => finish(false);
+    const onAbort = () => finish(null);
     const timeout = setTimeout(onAbort, WORKER_REPLY_TIMEOUT_MS);
     channel.port1.onmessage = event => {
       const actual = parsePWARelease(event.data);
-      finish(Boolean(actual && samePWARelease(actual, expected) && worker.state === requiredState));
+      finish(worker.state === requiredState ? actual : null);
     };
     channel.port1.onmessageerror = onAbort;
     signal?.addEventListener('abort', onAbort, { once: true });
     if (signal?.aborted) {
       channel.port2.close();
-      finish(false);
+      finish(null);
       return;
     }
     try {
       worker.postMessage({ type: 'LOGBOOK_RELEASE_IDENTITY' }, [channel.port2]);
     } catch {
       channel.port2.close();
-      finish(false);
+      finish(null);
     }
   });
+}
+
+export async function workerMatchesRelease(
+  worker: ServiceWorker, expected: PWARelease, signal?: AbortSignal,
+  requiredState: 'activated' | 'installed' = 'activated',
+): Promise<boolean> {
+  const actual = await readWorkerRelease(worker, signal, requiredState);
+  return actual !== null && worker.state === requiredState && samePWARelease(actual, expected);
 }

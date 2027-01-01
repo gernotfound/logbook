@@ -51,6 +51,7 @@ export const closureIdsSchema = z.array(z.string().refine(id => normalizeBusines
 const pendingSchema = z.strictObject({
     batch: batchSchema, requestHash: hash, changes: z.array(change).min(1).max(MAX_ONLINE_DOCUMENTS),
     closedWorkoutIds: closureIdsSchema.optional(),
+    workoutSessionWitness: hash.optional(),
     // Server time at which the user wrote it, not when it reaches the server.
     writtenAt: positive,
 });
@@ -60,6 +61,8 @@ const unsentSchema = z.strictObject({
     writtenAt: positive, changes: z.array(change).min(1).max(MAX_ONLINE_DOCUMENTS),
     baseDocuments: z.array(z.strictObject({ path, previous: localDocument.omit({ path: true }).nullable() })).min(1).max(MAX_ONLINE_DOCUMENTS),
     closedWorkoutIds: closureIdsSchema.optional(),
+    // A device workout can be reconciled only while its originating login is current.
+    workoutSessionWitness: hash.optional(),
 });
 export const guestSourceSchema = z.strictObject({
     intentId: z.string().regex(/^[a-f0-9]{32}$/), sourceDigest: hash,

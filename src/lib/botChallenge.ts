@@ -14,6 +14,27 @@ const LOAD_TIMEOUT_MS = 15_000;
 const SILENT_TIMEOUT_MS = 30_000;
 const INTERACTIVE_TIMEOUT_MS = 120_000;
 const REPEAT_TIMEOUT_MS = 15_000;
+const repeatedResponses = new WeakMap<Response, { first: AbortSignal; retry: AbortSignal }>();
+
+/** Match body reading to the fetch attempt that returned this response. */
+export function botResponseSignal(response: Response, first: AbortSignal): AbortSignal {
+  const attempt = repeatedResponses.get(response);
+  return attempt?.first === first ? attempt.retry : first;
+}
+
+function retrySignal(first: AbortSignal): AbortSignal {
+  first.throwIfAborted();
+  const canceled = new AbortController();
+  const signal = AbortSignal.any([AbortSignal.timeout(REPEAT_TIMEOUT_MS), canceled.signal]);
+  const cancel = () => {
+    // The first timer belongs to the challenged attempt. Explicit
+    // cancellation still belongs to the caller, including body reads.
+    if (!(first.reason instanceof DOMException && first.reason.name === 'TimeoutError')) canceled.abort(first.reason);
+  };
+  first.addEventListener('abort', cancel, { once: true });
+  signal.addEventListener('abort', () => first.removeEventListener('abort', cancel), { once: true });
+  return signal;
+}
 
 interface TurnstileApi {
   render(container: HTMLElement, options: Record<string, unknown>): string | undefined;
@@ -121,7 +142,9 @@ export function withBotChallenge(send: typeof fetch, check: () => Promise<void> 
       await untilAborted(passed, signal);
       // The check takes seconds on a phone and used up the time of the first
       // request, which never reached the server: the repeated one has its own.
-      repeated = await send(again, signal ? { ...init, signal: AbortSignal.timeout(REPEAT_TIMEOUT_MS) } : init);
+      const retry = signal ? retrySignal(signal) : null;
+      repeated = await send(again, retry ? { ...init, signal: retry } : init);
+      if (signal && retry) repeatedResponses.set(repeated, { first: signal, retry });
     } catch (error) {
       throw new TypeError('Security check not completed', { cause: error });
     }

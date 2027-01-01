@@ -33,6 +33,30 @@
       "Unbound login state and server-only PKCE/nonce; replay is denied on consumption or after the 10-minute expiry. Up to 16 expired rows are physically pruned only on another login/register start in the reviewed OAuth flow. Without further starts they may remain in D1; a separate bounded cleanup/retention policy is unresolved. Optional hashed guest transfer ID binds the original OAuth callback to its newly issued session; it grants no transfer or health access.",
       "Discard all historical login attempts during sealed offline preparation; never redeem restored state."
     ],
+    "auth_oauth_browser_starts": [
+      "none",
+      "transient-auth",
+      "not-applicable",
+      "expiry-prune",
+      "Per-browser monotonic start sequence so concurrent OAuth tabs cannot share a publication order. Restore discards these rows with the other login attempts.",
+      "Discard all historical OAuth start sequences during sealed offline preparation."
+    ],
+    "auth_oauth_publications": [
+      "none",
+      "transient-auth",
+      "not-applicable",
+      "expiry-prune",
+      "Per-browser record of the OAuth attempt that last published a login claim. It stores only hashes and sequence numbers, never a session token. A later callback from an older attempt cannot replace that publication. Restore discards these rows with the other login attempts.",
+      "Discard all historical OAuth publications during sealed offline preparation; never treat a restored publication as a live session."
+    ],
+    "auth_oauth_session_claims": [
+      "uid",
+      "transient-auth",
+      "not-applicable",
+      "expiry-prune",
+      "One-use hashed claim created by a winning OAuth callback. It stores session and CSRF digests, never the raw tokens. Session cookies are issued only when the landing page claims the current publication. Restore discards these rows.",
+      "Discard all historical OAuth session claims during sealed offline preparation; never redeem a restored claim."
+    ],
     "sync_subjects": [
       "uid",
       "health-control",
@@ -359,7 +383,28 @@
         "guest_transfer_hash",
         "issued_at_ms",
         "nonce",
+        "start_seq",
         "state_hash"
+      ],
+      "auth_oauth_browser_starts": [
+        "browser_hash",
+        "start_seq"
+      ],
+      "auth_oauth_publications": [
+        "attempt_state_hash",
+        "browser_hash",
+        "published_at_ms",
+        "start_seq"
+      ],
+      "auth_oauth_session_claims": [
+        "attempt_state_hash",
+        "browser_hash",
+        "claim_hash",
+        "expires_at_ms",
+        "csrf_token_hash",
+        "guest_transfer_hash",
+        "session_token_hash",
+        "uid"
       ],
       "sync_subjects": [
         "consent_revision",
@@ -690,6 +735,10 @@
   },
   "reviewedOwnerLinks": {
     "application": {
+      "auth_oauth_session_claims": [
+        "auth_principals",
+        "RESTRICT"
+      ],
       "auth_sessions": [
         "auth_principals",
         "RESTRICT"

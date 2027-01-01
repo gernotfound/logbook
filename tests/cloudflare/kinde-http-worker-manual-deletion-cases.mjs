@@ -108,7 +108,9 @@ export function registerManualDeletionHttpTests() {
       const result = await f.handler(callback, f.env);
       assert.equal(result.status, 200);
       assert.match(await result.text(), /salvati online è iniziata/);
-      assert.equal(result.headers.getSetCookie().length, 3);
+      assert.equal(result.headers.getSetCookie().some(cookie => cookie.startsWith('__Host-logbook_session=')
+        || cookie.startsWith('__Host-logbook_csrf=')), false,
+      'a deletion response must not clear cookies that a later login may already have replaced');
       assert.equal(result.headers.getSetCookie().some(cookie => cookie.startsWith('__Host-logbook_delete_receipt=')), false);
       assert.equal(f.sqlite.prepare('SELECT status FROM auth_principals').get().status, 'disabled');
       assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_account_erasure_intents').get().n, 1);
@@ -189,7 +191,9 @@ export function registerManualDeletionHttpTests() {
       assert.doesNotMatch(page, /stat[oi] eliminat/);
       assert.match(page, /color-scheme: dark/);
       assert.match(page, /href="\/"[^>]*>Torna a TheLogBook/);
-      assert.equal(accepted.headers.getSetCookie().length, 3);
+      assert.equal(accepted.headers.getSetCookie().some(cookie => cookie.startsWith('__Host-logbook_session=')
+        || cookie.startsWith('__Host-logbook_csrf=')), false);
+      assert.equal(accepted.headers.getSetCookie().some(cookie => cookie.startsWith('__Host-logbook_delete_oauth=;')), true);
       assert.equal((await f.handler(f.post(SESSION, login.cookie), f.env)).status, 401);
       const requestStatus = binding => frontend.fetch(new Request(ORIGIN + DELETION_STATUS, {
         headers: { cookie: receiptCookie, 'sec-fetch-site': 'same-origin',
@@ -278,7 +282,7 @@ export function registerManualDeletionHttpTests() {
       assert.equal(pending.status, 202, 'a recorded decision is not reported as a failed request');
       assert.match(await pending.text(), /salvati online partirà da sola/);
       assert.deepEqual(pending.headers.getSetCookie().map(cookie => cookie.split(';')[0]),
-        ['__Host-logbook_session=', '__Host-logbook_csrf=', '__Host-logbook_delete_oauth=']);
+        ['__Host-logbook_delete_oauth=']);
       f.env.RECOVERY_DB.withSession = original;
       assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_account_erasure_intents').get().n, 1);
       assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_account_erasure_requests').get().n, 0);
@@ -286,6 +290,39 @@ export function registerManualDeletionHttpTests() {
       assert.equal(status.status, 200);
       assert.equal((await status.json()).state, 'recorded');
       assert.equal((await f.handler(f.post(SESSION, login.cookie), f.env)).status, 200);
+    } finally { f.close(); }
+  });
+
+  void test('a later deletion start keeps the earlier accepted receipt and its status', async () => {
+    const f = await fixture();
+    try {
+      f.env.CF06_DELETION_ENROLLMENT_ENABLED = 'enabled';
+      f.env.KINDE_ERASURE_KEY_B64 = Buffer.alloc(32, 77).toString('base64');
+      f.env.KINDE_ERASURE_KEY_ID = 'synthetic-v1';
+      const firstLogin = await f.login();
+      f.env.CF06_MANUAL_DELETION_ENABLED = 'enabled';
+      f.env.CF06_RECOVERY_GENERATION = '2';
+      f.env.CF08_IDENTITY_RECOVERY_FENCE = 'enabled';
+      const first = await beginManualDeletion(f, firstLogin);
+      assert.equal((await f.handler(manualDeletionCallback(f, firstLogin, first), f.env)).status, 200);
+      assert.equal((await readDeletionStatus(f, first.receiptCookie)).status, 200);
+
+      f.setSubject('kp_synthetic_user_second_account');
+      const secondLogin = await f.login();
+      const started = await f.handler(f.post(DELETION_START, secondLogin.cookie + '; ' + first.receiptCookie, secondLogin.csrf), f.env);
+      assert.equal(started.status, 303);
+      const receiptCookie = started.headers.getSetCookie().find(cookie => cookie.startsWith('__Host-logbook_delete_receipt='));
+      assert.ok(receiptCookie);
+      const kept = receiptCookie.split(';')[0];
+      assert.equal(kept.includes(first.receiptCookie.split('=')[1]), true,
+        'a later deletion start must keep the earlier receipt capability');
+      const firstBinding = createHash('sha256').update(first.receiptCookie.split('=')[1]).digest('hex');
+      const earlier = await f.handler(new Request(ORIGIN + DELETION_STATUS, { headers: {
+        cookie: kept, origin: ORIGIN, 'sec-fetch-site': 'same-origin',
+        'x-logbook-deletion-receipt-binding': firstBinding,
+      } }), f.env);
+      assert.equal(earlier.status, 200);
+      assert.equal((await earlier.json()).state, 'processing');
     } finally { f.close(); }
   });
 

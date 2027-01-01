@@ -78,8 +78,8 @@ export async function handleKindeManualDeletion(request, env, flow) {
     const headers = new Headers({ 'Content-Type': 'text/plain; charset=utf-8',
       'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
       'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex, nofollow' });
-    headers.append('Set-Cookie', '__Host-logbook_session=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0');
-    headers.append('Set-Cookie', '__Host-logbook_csrf=; Path=/; Secure; SameSite=Lax; Max-Age=0');
+    // Session and CSRF names are shared with a later login. Clearing them here
+    // would let a delayed deletion response sign out the replacement session.
     headers.append('Set-Cookie', '__Host-logbook_delete_oauth=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0');
     const status = accepted ? 200 : 202;
     // The deletion is only starting: the page never says that it is finished.

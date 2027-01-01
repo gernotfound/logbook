@@ -380,6 +380,28 @@ describe('candidate first-party Kinde client boundary', () => {
         }
     });
 
+    it('accepts the CSRF planted by the OAuth claim, including a leftover cookie', async () => {
+        let browser = cookie();
+        const send = vi.fn<typeof fetch>().mockImplementation(async path => {
+            if (path === '/api/auth/session' && send.mock.calls.length === 1) {
+                browser = '__Host-logbook_csrf=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI';
+                const claimed = reply(session(A, 1, 1));
+                claimed.headers.set('x-logbook-session-claimed', '1');
+                return claimed;
+            }
+            if (path === '/api/auth/session') return reply(session(A, 1, 1));
+            return reply(status('active', 1));
+        });
+        await expect(readKindeCandidateAccess({
+            send, stillCurrent: () => true, browserCookies: () => browser,
+        })).resolves.toMatchObject({ kind: 'consent-confirmed', principal: { uid: A } });
+        expect(send.mock.calls.map(([path]) => path))
+            .toEqual(['/api/auth/session', '/v1/consent/status', '/api/auth/session']);
+        expect(send.mock.calls[1][1]).toMatchObject({
+            headers: expect.objectContaining({ 'X-CSRF-Token': 'AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI' }),
+        });
+    });
+
     it('rejects equal claims from a new session rotated on the first status read', async () => {
         let browser = cookie();
         const send = vi.fn<typeof fetch>().mockImplementation(async path => {

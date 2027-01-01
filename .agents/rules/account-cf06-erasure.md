@@ -60,9 +60,12 @@ e status della cancellazione. Il Worker privato restituisce 404 con il
 flag di cancellazione spento. Con il flag attivo, start e callback richiedono
 anche binding indipendente, pin esatto e registro aperto. Verificare la
 configurazione distribuita prima di un collaudo autorizzato.
-Il callback restituisce soltanto richiesta in elaborazione, revoca sessione,
-CSRF e cookie OAuth, conservando una ricevuta di recupero già emessa
-prima del redirect; non dichiara `complete`.
+Il callback restituisce soltanto richiesta in elaborazione e ritira il cookie
+OAuth di cancellazione, conservando una ricevuta di recupero già emessa
+prima del redirect; non dichiara `complete`. Non emette cancellazioni
+Set-Cookie dei nomi di sessione e CSRF condivisi: una risposta tardiva
+potrebbe cancellare i cookie di un accesso successivo. La sessione D1
+resta revocata e quei cookie scadono o vengono sostituiti.
 Conferma UI, enrollment, rotazione/custodia reale della chiave,
 binding provider Recovery, continuità/GO operativo e smoke reali restano
 gate separati. I trigger di deploy di entrambi i Worker privati devono
@@ -73,19 +76,24 @@ riautenticazione genera una nuova capacità browser casuale, custodita in
 cookie `__Host-` HttpOnly di 45 giorni prima di raggiungere Kinde; il
 digest SHA-256 è già legato al browser nello state OAuth persistito ed è
 riusato come `receipt_hash` immutabile all'accettazione. Nessun token raw
-raggiunge D1 o JavaScript. Un secondo avvio invalida l'associazione del
-primo tentativo sul browser, senza dichiarare completate decisioni
-precedenti. `GET /api/auth/kinde/deletion/status` non richiede sessione
+raggiunge D1 o JavaScript. Un secondo avvio rinnova la prova OAuth di
+cinque minuti, così la callback della scheda precedente non può usare
+la prova nuova; le ricevute già emesse restano nel cookie HttpOnly e
+nel marker locale, ciascuna con il proprio owner. `GET /api/auth/kinde/deletion/status` non richiede sessione
 attiva e non muta job: da hash del cookie e lettura primaria restituisce
 soltanto `recorded` (intento), `processing` (richiesta + principal disabilitato
 e deny Recovery esatto) oppure `complete` (prova terminale SQL + deny Recovery
 esatto), più riferimento minimizzato e timestamp solo per `complete`.
 Il client candidato riceve a start un digest della capacità, privo di valore
-come credenziale. Prima della navigazione lo registra con l’owner autenticato.
-La finalizzazione locale richiede che la risposta terminale restituisca lo
-stesso digest dopo aver verificato il cookie e la prova D1/Recovery. Prima e
-durante la pulizia si ricontrollano assenza di sessione Kinde concorrente,
-stato guest e marker originale. Un errore conserva la prova locale per il retry.
+come credenziale. Prima della navigazione lo registra con l’owner autenticato,
+senza cancellare le ricevute precedenti. La finalizzazione locale richiede che
+la risposta terminale restituisca lo stesso digest dopo aver verificato il
+cookie e la prova D1/Recovery, e purga soltanto l’archivio di quell’owner.
+Prima e durante la pulizia si ricontrollano assenza di sessione Kinde
+concorrente, stato guest e marker originale. Il cookie CSRF lasciato
+dall’uscita o dalla cancellazione non è una sessione attiva: la pulizia
+richiede la prova di identità signed-out, non l’assenza di quel cookie. Un errore conserva la prova
+locale per il retry.
 Per credenziale assente, corruzione o generazione Recovery diversa ritorna
 404/503 senza inferire erasure. Cookie perso/scaduto o cambio dispositivo
 richiedono supporto, non un purge locale. Dopo un DELETE Kinde dal quale

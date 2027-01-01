@@ -9,7 +9,8 @@ import {
 import { captureSession, isActiveGuestSession, isCurrentSession } from '../sync/session';
 import { readVaultControl, requireUnlockedLocalKey } from '../sync/secureArchiveSession';
 import {
-    captureKindeCandidateSessionFence, KindeCandidateBoundaryError, submitKindeHostedSignIn,
+    captureKindeCandidatePresenceFence, captureKindeCandidateSessionFence,
+    KindeCandidateBoundaryError, submitKindeHostedSignIn,
 } from './kindeCandidateClient';
 import { readKindeCandidateIdentity } from './kindeCandidateIdentity';
 import {
@@ -101,17 +102,25 @@ export async function recoverKindeGuestTransferTabExplicitly({
         throw new KindeCandidateBoundaryError();
     }
 
-    const fence = captureKindeCandidateSessionFence({
+    // Recovery after OAuth can land before CSRF exists: identity claims the
+    // publication first, then the session fence pins the planted cookie.
+    const presence = captureKindeCandidatePresenceFence({
         stillCurrent: guestCurrent, browserCookies,
     });
+    // Identity claims the publication and may replace a leftover CSRF, so it
+    // cannot inherit the pre-claim cookie pin.
     const first = await readKindeCandidateIdentity({
-        stillCurrent: fence.stillCurrent, send, browserCookies,
+        stillCurrent: guestCurrent, send, browserCookies,
     });
     if (first.kind !== 'email-verified'
-        || staged.kind === 'staged'
-            && first.principal.uid !== staged.record.targetUid) {
+        || (staged.kind === 'staged' && first.principal.uid !== staged.record.targetUid)) {
         throw new KindeCandidateBoundaryError();
     }
+    const fence = presence.csrfToken !== null && presence.stillCurrent()
+        ? { csrfToken: presence.csrfToken, stillCurrent: presence.stillCurrent }
+        : captureKindeCandidateSessionFence({
+            stillCurrent: guestCurrent, browserCookies,
+        });
     await assertGuestTransferSessionWitness(original, first.principal, fence, send);
     const last = await readKindeCandidateIdentity({
         stillCurrent: fence.stillCurrent, send, browserCookies,

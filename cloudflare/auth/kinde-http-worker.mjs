@@ -1,7 +1,7 @@
 // Private same-origin Kinde HTTP boundary reached only through the public
 // frontend's OAuth/session-only service binding. Health APIs are not served
 // here: consent, keys and sync belong to the private API Worker.
-import { createKindeDeletionOAuthFlow, createKindeOAuthFlow, GUEST_REGISTRATION_HASH_CONTEXT } from './kinde-oauth-flow.mjs';
+import { claimKindeOAuthSession, createKindeDeletionOAuthFlow, createKindeOAuthFlow, GUEST_REGISTRATION_HASH_CONTEXT } from './kinde-oauth-flow.mjs';
 import { DELETION_CALLBACK_PATH, DELETION_START_PATH, handleKindeManualDeletion } from './kinde-manual-deletion-http.mjs';
 import { DELETION_STATUS_PATH, readKindeDeletionStatus } from './kinde-deletion-status.mjs';
 import { acceptKindeDeletionWebhook, KINDE_DELETION_WEBHOOK_PATH } from './kinde-deletion-webhook.mjs';
@@ -9,6 +9,7 @@ import { privateOAuthRateKey } from './oauth-rate-bucket.mjs';
 import { enterInvite, INVITE_PATH } from './invite-codes.mjs';
 import { readKindeEntryShortcut } from './kinde-entry-navigation.mjs';
 import { fetchPrivateAuthGate } from './private-auth-gate-response.mjs';
+import { hashSessionSecret, readSessionCookie } from './session-gate.mjs';
 import logoutWorker from '../api/logout-worker.mjs';
 import { strictlyEmptyPost } from '../http/strict-empty-post.mjs';
 import { D1_NOW_MS } from '../sql/d1-time.mjs';
@@ -33,12 +34,13 @@ const INTERNAL_AUTH = 'https://auth-gate.internal/__internal/authorize';
 const UID = /^k_[A-Za-z0-9_-]{43}$/;
 const HASH = /^[a-f0-9]{64}$/;
 
-function json(error, status) {
+function json(error, status, extraHeaders = {}) {
   return Response.json({ error }, { status, headers: {
     'Cache-Control': 'no-store',
     'Referrer-Policy': 'no-referrer',
     'X-Content-Type-Options': 'nosniff',
     'X-Robots-Tag': 'noindex, nofollow',
+    ...extraHeaders,
   } });
 }
 
@@ -72,36 +74,96 @@ async function optionalErasureEnrollment(env) {
   return createKindeErasureTargetWriter(await createKindeErasureKeyring(env.KINDE_ISSUER, env, true));
 }
 
+// A 401 alone cannot authorize deletion of a workout. Only the exact revoked
+// credential pair with D1's replacement marker receives this cleanup hint.
+async function sessionSuperseded(request, env) {
+  const session = readSessionCookie(request.headers.get('cookie'));
+  const csrf = request.headers.get('x-csrf-token');
+  if (!session || !csrf) return null;
+  try {
+    const [sessionHash, csrfHash] = await Promise.all([hashSessionSecret(session), hashSessionSecret(csrf)]);
+    const row = await env.DB.withSession('first-primary').prepare(`
+      SELECT t.uid FROM auth_sessions t JOIN auth_principals p ON p.uid = t.uid
+      WHERE t.token_hash = ? AND t.csrf_hash = ? AND t.superseded_by_login = 1
+        AND t.revoked_at_ms IS NOT NULL AND p.status = 'active' AND t.auth_epoch = p.auth_epoch
+    `).bind(sessionHash, csrfHash).first();
+    if (!UID.test(row?.uid ?? '')) return null;
+    await requirePinnedIdentityRecoveryAccess(env, row.uid);
+    // Bind cleanup to the former owner without publishing identity on a denial.
+    const proof = await crypto.subtle.digest('SHA-256', new TextEncoder()
+      .encode('logbook:workout-replacement:v1:user:' + row.uid + ':' + csrfHash));
+    return Array.from(new Uint8Array(proof), byte => byte.toString(16).padStart(2, '0')).join('');
+  } catch { return null; }
+}
+
+function cookieForClaimedSession(header, claimedCookies) {
+  const kept = typeof header === 'string' && header !== ''
+    ? header.split(';').map(part => part.trim()).filter(part =>
+      part !== ''
+      && !part.startsWith('__Host-logbook_session=')
+      && !part.startsWith('__Host-logbook_csrf='))
+    : [];
+  return [...kept, ...claimedCookies.map(value => value.split(';')[0])].join('; ');
+}
+
 async function sessionStatus(request, env) {
   if (!env.AUTH_GATE || typeof env.AUTH_GATE.fetch !== 'function') return json('unavailable', 503);
   try {
+    let cookie = request.headers.get('cookie') ?? '';
+    let claimedCookies = null;
+    if ((cookie.includes('__Host-logbook_oauth_claim=')
+      || cookie.includes('__Host-logbook_oauth_p'))
+      && env.DB && typeof env.DB.withSession === 'function') {
+      claimedCookies = await claimKindeOAuthSession(env.DB, request, async uid => {
+        await requirePinnedIdentityRecoveryAccess(env, uid);
+      });
+      if (claimedCookies) {
+        // Logout leaves the previous session cookies in the browser. AuthGate
+        // accepts only one session cookie, so the claimed pair must replace them.
+        cookie = cookieForClaimedSession(cookie, claimedCookies);
+      }
+    }
     const { status, claims } = await fetchPrivateAuthGate(env.AUTH_GATE, new Request(INTERNAL_AUTH, {
       method: 'POST', signal: request.signal,
       headers: {
         origin: env.APP_ORIGIN,
         'x-original-method': 'POST',
         'x-original-route': '/v1/consent/status',
-        cookie: request.headers.get('cookie') ?? '',
+        cookie,
       },
     }));
     if (status < 200 || status >= 300) {
+      const superseded = status === 401 ? await sessionSuperseded(request, env) : null;
       return json(status === 401 || status === 403
         ? 'unauthorized' : status === 429 ? 'rate-limited' : 'unavailable',
-      [401, 403, 429].includes(status) ? status : 503);
+      [401, 403, 429].includes(status) ? status : 503,
+      superseded ? { 'x-logbook-session-superseded': superseded } : {});
     }
     // Identity status reflects the gate; fitness permissions are enforced elsewhere.
     if (!validateClaims(claims)) return json('unavailable', 503);
     await requirePinnedIdentityRecoveryAccess(env, claims.uid);
-    return Response.json({
-      authenticated: true, uid: claims.uid, emailVerified: claims.emailVerified,
-      fenceEpoch: claims.fenceEpoch,
-      healthConsentRevision: claims.healthConsentRevision,
-    }, { headers: {
+    const headers = new Headers({
       'Cache-Control': 'no-store',
       'Referrer-Policy': 'no-referrer',
       'X-Content-Type-Options': 'nosniff',
       'X-Robots-Tag': 'noindex, nofollow',
-    } });
+    });
+    if (claimedCookies) {
+      headers.set('x-logbook-session-claimed', '1');
+      for (const value of claimedCookies) headers.append('Set-Cookie', value);
+      headers.append('Set-Cookie', '__Host-logbook_oauth_claim=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0');
+      for (const part of cookie.split(';')) {
+        const name = part.trim().split('=')[0];
+        if (/^__Host-logbook_oauth_p[1-9][0-9]*$/.test(name)) {
+          headers.append('Set-Cookie', name + '=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0');
+        }
+      }
+    }
+    return Response.json({
+      authenticated: true, uid: claims.uid, emailVerified: claims.emailVerified,
+      fenceEpoch: claims.fenceEpoch,
+      healthConsentRevision: claims.healthConsentRevision,
+    }, { headers });
   } catch { return json('unavailable', 503); }
 }
 

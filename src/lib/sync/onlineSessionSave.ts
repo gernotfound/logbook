@@ -317,7 +317,8 @@ export async function deliverUnsentSave(scope: Scope, legalConsent: LegalConsent
     const archive = opened.archive;
     const unsent = archive.unsent;
     if (!unsent) return 'idle';
-    if (!sameScope(archive, scope) || archive.pending) fail();
+    if (!sameScope(archive, scope) || archive.pending
+        || (unsent.workoutSessionWitness && unsent.workoutSessionWitness !== scope.sessionWitness)) fail();
     const current = onlineBusiness(archive, legalConsent, catalog);
     // A clock moved forward must not make this write win over later ones.
     const writtenAt = Math.min(unsent.writtenAt, scope.serverNow());

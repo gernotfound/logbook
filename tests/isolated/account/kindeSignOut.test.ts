@@ -4,10 +4,12 @@ import { describe, expect, it, vi } from 'vitest';
 const catalogSource = vi.hoisted(() => ({ read: vi.fn() }));
 vi.mock('../../../src/lib/catalog/catalogService', () => ({ getCachedCatalog: catalogSource.read }));
 import { createCloudKeyHttpFixture } from '../../cloudflare/cloud-key-http-fixture.mjs';
+import { issueVerifiedSession } from '../../../cloudflare/auth/session-issuer.mjs';
 import { confirmKindeSignOut } from '../../../src/contexts/auth/confirmKindeSignOut';
+import { revokeKindeCandidateSession } from '../../../src/lib/auth/kindeCandidateClient';
 import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 import { finishKindeWorkout, openKindeLocalWorkout, prepareKindeWorkout, readKindeLocalDiary, startKindeWorkout } from '../../../src/lib/auth/kindeLocalWorkout';
-import { inspectAccountCopy, settleKindeSignOut, signOutAndRemoveAccountCopy } from '../../../src/lib/auth/kindeSignOut';
+import { accountCopyProof, inspectAccountCopy, settleKindeSignOut, signOutAndRemoveAccountCopy } from '../../../src/lib/auth/kindeSignOut';
 import { hasKindeSignOutRequest, observeKindeSignOutRequest } from '../../../src/lib/auth/kindeSignOutRequest';
 import { findKindeWorkoutGrant } from '../../../src/lib/auth/kindeWorkoutGrant';
 import { guestKindeAccountEscrowStorageKey } from '../../../src/lib/sync/guestKindeAccountEscrowRecord';
@@ -38,7 +40,9 @@ async function account(work: (fixture: Awaited<ReturnType<typeof createCloudKeyH
         await work(fixture);
     } finally { fixture.close(); }
 }
-const leave = (revoke = revoked) => signOutAndRemoveAccountCopy({ uid, stillCurrent: yes, revoke });
+const leave = async (revoke = revoked) => signOutAndRemoveAccountCopy({
+    uid, copyProof: await accountCopyProof(uid, yes), stillCurrent: yes, revoke,
+});
 /** «Esci» whose answer never arrives. */
 const lostAnswer = () => expect(leave(async () => { throw new Error('network'); })).rejects.toThrow('network');
 
@@ -95,6 +99,45 @@ describe('leaving an account', () => {
         expect(await observeKindeSignOutRequest()).toBeNull();
     }));
 
+    it('keeps new input written after the logout check, including after a lost response', () => account(async () => {
+        const draft = 'logbook:v2:' + owner + ':sealed:draft_profile';
+        await expect(leave(async () => {
+            localStorage.setItem(draft, 'new encrypted draft fixture');
+            throw new Error('network');
+        })).rejects.toThrow('network');
+        const request = (await observeKindeSignOutRequest())!;
+        await expect(settleKindeSignOut(request, null, yes)).resolves.toBe('kept');
+        expect(localStorage.getItem(draft)).toBe('new encrypted draft fixture');
+        expect(await get('logbook:v2:' + owner)).toBeDefined();
+        expect(hasKindeSignOutRequest()).toBe(false);
+    }));
+
+    it('can reopen a workout that was created after the person agreed to sign out', () => account(async fixture => {
+        const choice = await confirmKindeSignOut(uid, yes);
+        if (!choice || choice === 'keep') throw new Error('Missing sign-out confirmation.');
+        const current = browser(fixture);
+        const expectedCsrfToken = fixture.sessions.get(uid)!.csrf;
+        const grant = (await findKindeWorkoutGrant(current.browserCookies))!;
+        const data = (await readKindeLocalDiary(grant))!;
+        const device = await openKindeLocalWorkout(grant);
+        const started = startKindeWorkout(prepareKindeWorkout(data, { kind: 'free' }), null, Date.now());
+        try { device.write(started); } finally { await device.close(); }
+        await expect(signOutAndRemoveAccountCopy({
+            uid, copyProof: choice.copyProof, stillCurrent: yes,
+            revoke: () => revokeKindeCandidateSession({ ...current, expectedCsrfToken }),
+        })).resolves.toBe(false);
+        expect(hasKindeSignOutRequest()).toBe(false);
+        const { setCookies } = await issueVerifiedSession(fixture.db, uid) as { setCookies: string[] };
+        fixture.sessions.set(uid, { cookies: setCookies.map(cookie => cookie.split(';')[0]).join('; '),
+            csrf: setCookies[1]!.split('=')[1]!.split(';')[0]! });
+        const next = browser(fixture);
+        const realm = await openKindeOnlineFitnessRealm({ ...next, expected });
+        try {
+            const returned = await openKindeLocalWorkout((await findKindeWorkoutGrant(next.browserCookies))!);
+            try { expect(returned.read()?.workout.id).toBe(started.workout.id); } finally { await returned.close(); }
+        } finally { realm.close(); }
+    }));
+
     it('finishes an interrupted removal, even if the same person is already back', () => account(async () => {
         localStorage.setItem('logbook:v2:' + owner + ':sealed:draft:x', 'draft');
         const remove = localStorage.removeItem.bind(localStorage);
@@ -142,7 +185,7 @@ describe('the question before leaving', () => {
 
     it('is not asked when everything is online', () => account(async () => {
         const confirm = asked(false);
-        await expect(confirmKindeSignOut(uid, yes)).resolves.toBe('remove');
+        await expect(confirmKindeSignOut(uid, yes)).resolves.toMatchObject({ copyProof: expect.stringMatching(/^[a-f0-9]{64}$/) });
         expect(confirm).not.toHaveBeenCalled();
     }));
 
@@ -156,7 +199,7 @@ describe('the question before leaving', () => {
         await expect(confirmKindeSignOut(uid, yes)).resolves.toBeNull();
         expect(confirm).toHaveBeenCalledWith(expect.stringContaining('un allenamento non ancora salvato online'));
         confirm.mockResolvedValue(true);
-        await expect(confirmKindeSignOut(uid, yes)).resolves.toBe('remove');
+        await expect(confirmKindeSignOut(uid, yes)).resolves.toMatchObject({ copyProof: expect.stringMatching(/^[a-f0-9]{64}$/) });
     }));
 
     it('covers an interrupted save and a copy that cannot be read', () => account(async fixture => {

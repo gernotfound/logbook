@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { withBotChallenge } from '../../../src/lib/botChallenge';
 import { createOnlineSessionTransport } from '../../../src/lib/sync/onlineSessionTransport';
 import { OnlineDeliveryUnavailableError } from '../../../src/lib/sync/onlineSessionLocal';
 
@@ -53,4 +54,26 @@ it('treats a truncated confirmation as uncertainty and a cacheable body as a ref
     const transport = createOnlineSessionTransport(send);
     await expect(transport.commit({} as never, 'csrf')).rejects.toBeInstanceOf(OnlineDeliveryUnavailableError);
     await expect(transport.page(query, 'csrf')).rejects.toMatchObject({ name: 'KindeCandidateBoundaryError' });
+});
+
+it.each([false, true])('reads a challenged commit under the retry deadline (retry expires: %s)', async retryExpires => {
+    const first = new AbortController();
+    const retry = new AbortController();
+    const timeouts = vi.spyOn(AbortSignal, 'timeout')
+        .mockReturnValueOnce(first.signal).mockReturnValueOnce(retry.signal);
+    try {
+        const send = vi.fn<typeof fetch>()
+            .mockResolvedValueOnce(new Response(null, { status: 403, headers: { 'cf-mitigated': 'challenge' } }))
+            .mockImplementationOnce(async (_input, init) => {
+                first.abort(new DOMException('First deadline', 'TimeoutError'));
+                expect(init?.signal?.aborted).toBe(false);
+                if (retryExpires) retry.abort(new DOMException('Retry deadline', 'TimeoutError'));
+                return json({ outcome: 'committed' });
+            });
+        const transport = createOnlineSessionTransport(withBotChallenge(send, async () => {}));
+        const result = transport.commit({} as never, 'csrf');
+        if (retryExpires) await expect(result).rejects.toBeInstanceOf(OnlineDeliveryUnavailableError);
+        else await expect(result).resolves.toEqual({ outcome: 'committed' });
+        expect(send).toHaveBeenCalledTimes(2);
+    } finally { timeouts.mockRestore(); }
 });

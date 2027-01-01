@@ -134,11 +134,17 @@ describe('Kinde rights export after withdrawal', () => {
         expect(send).toHaveBeenCalledTimes(2);
     });
 
-    it('bounds the collected bytes before retaining another page', async () => {
-        const budget = new TextEncoder().encode(JSON.stringify(first)).byteLength;
+    it('accepts the exact stored envelope budget with bounded page metadata', async () => {
+        const bytes = new TextEncoder();
+        const budget = [...first.documents, ...last.documents]
+            .reduce((sum, item) => sum + bytes.encode(JSON.stringify(item.document)).byteLength, 0);
+        const within = scanPages(first, last);
+        await expect(within.scan(budget)).resolves.toMatchObject({ documents: [...first.documents, ...last.documents] });
         const bounded = scanPages(first, last);
-        await expect(bounded.scan(budget)).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+        await expect(bounded.scan(budget - 1)).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
         expect(bounded.send).toHaveBeenCalledTimes(2);
+        await expect(scanPages({ ...first, extra: 'x'.repeat(16_384) }, last).scan(budget))
+            .rejects.toBeInstanceOf(KindeCandidateBoundaryError);
         const invalid = scanPages(last);
         await expect(invalid.scan(64 * 1024 * 1024 + 1)).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
         expect(invalid.send).not.toHaveBeenCalled();

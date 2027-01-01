@@ -345,6 +345,40 @@ describe('the one save at the end', () => {
         expect(account.saveWorkoutDraft).toHaveBeenCalledOnce();
     });
 
+    it('does not show or save a completed report after switching accounts in the same page', async () => {
+        const owner = device.owner;
+        keep(true, { workout: { ...workout(true), routineName: 'Seduta del primo account' } });
+        const first = fixture();
+        const view = show(first);
+        await endSession();
+        await waitFor(() => expect(first.saveWorkoutDraft).toHaveBeenCalledOnce());
+        expect((await screen.findByRole('dialog')).textContent).toContain('Seduta del primo account');
+
+        device.granted = false;
+        await act(async () => { view.update({ phase: 'checking', host: null }); });
+        device.owner = 'user:k_' + 'Y'.repeat(43);
+        device.granted = true;
+        const second = fixture({ library: [], history: [], routines: [] });
+        const secondState = second.realm.state;
+        if (secondState.phase !== 'ready') throw new Error('Second account is not ready.');
+        const host: KindeWorkoutHost = {
+            slot: view.slot, visible: true, blocked: false, failure: false,
+            state: { ...secondState, snapshot: { ...secondState.snapshot, owner: device.owner } },
+            realm: () => second.realm, toPlanning: vi.fn(), toHome: vi.fn(),
+        };
+        await act(async () => { view.update({ host }); });
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(screen.queryByRole('button', { name: /Salva come/i })).toBeNull();
+        expect(second.submit).not.toHaveBeenCalled();
+
+        device.granted = false;
+        await act(async () => { view.update({ phase: 'checking', host: null }); });
+        device.owner = owner;
+        device.granted = true;
+        await act(async () => { view.update({}); });
+        expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
     it('waits for the network, says so, and leaves by itself when it returns', async () => {
         keep();
         const account = fixture();

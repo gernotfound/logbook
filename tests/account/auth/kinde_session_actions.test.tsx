@@ -80,10 +80,12 @@ describe('a session that ends while it is being checked', () => {
     });
 
     it('is recognised when the consent read itself reports it', async () => {
-        signedIn(1);
+        identity.mockResolvedValueOnce({ kind: 'email-verified', principal: { ...principal(1), emailVerified: true } })
+            .mockResolvedValue({ kind: 'signed-out' });
         access.mockResolvedValue({ kind: 'signed-out' });
         const session = await mount('signed-out');
         expect(session.current.view).toMatchObject({ sessionEnded: true });
+        expect(identity).toHaveBeenCalledTimes(2);
     });
 });
 

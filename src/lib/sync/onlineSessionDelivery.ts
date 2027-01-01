@@ -88,8 +88,10 @@ export async function stageOpenedOnlineLocalSave(
     });
     const closures = closureIdsSchema.parse([...closedWorkoutIds]);
     const finish = await bulkManifest(batch, () => checkOnline(scope));
+    const workoutSessionWitness = resolvesUnsent ? before.unsent?.workoutSessionWitness : undefined;
     const pending: Pending = { batch, changes, requestHash: await digest(canonical(finish ?? batch)), writtenAt,
-        ...(closures.length ? { closedWorkoutIds: closures } : {}) };
+        ...(closures.length ? { closedWorkoutIds: closures } : {}),
+        ...(workoutSessionWitness ? { workoutSessionWitness } : {}) };
     // Do not start a new durable transaction after an observed disconnect.
     // Once started, its identity fence still protects completion if the wire drops.
     checkOnline(scope);
