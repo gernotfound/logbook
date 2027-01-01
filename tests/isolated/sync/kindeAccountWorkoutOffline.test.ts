@@ -313,6 +313,17 @@ describe('account workout kept on the device', () => {
         });
     }));
 
+    it('still delivers notes when history already holds the same workout', () => account(async fixture => {
+        const { workout } = await train(fixture, stored => ({ ...stored, notes: { squat: { base: squat.notes, value: 'Foro 10' } } }));
+        await withRealm(fixture, async realm => {
+            await realm.submit({ type: 'history.upsert', workout });
+            expect(realm.snapshot()?.data.library?.find(item => item.id === 'squat')?.notes).toBe(squat.notes);
+            await expect(deliver(realm)).resolves.toMatchObject({ outcome: { kind: 'cloud-acknowledged' } });
+            expect(realm.snapshot()?.data.library?.find(item => item.id === 'squat')?.notes).toBe('Foro 10');
+            expect(localStorage.getItem(slot)).toBeNull();
+        });
+    }));
+
     it('saves the workout even when the exercise of its note was deleted elsewhere', () => account(async fixture => {
         const { workout } = await train(fixture, stored => ({ ...stored, notes: { squat: { base: squat.notes, value: 'Foro 10' } } }));
         await withRealm(fixture, async realm => {

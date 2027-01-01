@@ -88,6 +88,8 @@ function closingOperations({ workout, closure, online }: StoredWorkout, data: Us
     const active = data.activeWorkout?.id;
     if (closure?.kind === 'delete') return active === id ? [{ type: 'active-workout.set', workout: null, deletedWorkoutId: id }] : [];
     if (online && active !== id) throw new KindeWorkoutDraftConflict();
+    // The same workout already in history only still needs its notes.
+    if (data.history?.some(item => item.id === id)) return [];
     // Another workout became active in the account: it stays, this one is history.
     if (active !== undefined && active !== id) return [{ type: 'history.upsert', workout }];
     return [{ type: 'workout.complete', workout, expectedActiveWorkoutId: id,
@@ -98,8 +100,10 @@ function historyDelivery(stored: StoredWorkout, data: UserData) {
     const existing = data.history?.find(item => item.id === stored.workout.id);
     if (!existing) return 'missing';
     // The ID alone proves neither delivery of this copy nor delivery of its notes.
-    return stored.closure?.kind === 'complete' && equal(existing, stored.workout)
-        && noteOperations(data.library ?? [], stored.notes, 'value').length === 0 ? 'confirmed' : 'different';
+    // A matching history row with notes still to apply is unfinished delivery, not a conflict.
+    if (!equal(existing, stored.workout)) return 'different';
+    return stored.closure?.kind === 'complete'
+        && noteOperations(data.library ?? [], stored.notes, 'value').length === 0 ? 'confirmed' : 'missing';
 }
 
 /** The one delivery of a workout ended on this device. Anything that changed
@@ -116,7 +120,9 @@ Promise<KindeCatalogDraftController<KindeWorkoutDraft>> {
         if (!stored.closure) throw new Error('Seduta ancora in corso.');
         const history = historyDelivery(stored, data);
         if (history === 'different') throw new KindeWorkoutDraftConflict();
-        if (history === 'confirmed' || !closingOperations(stored, data).length) {
+        const pendingNotes = stored.closure?.kind === 'complete'
+            ? noteOperations(data.library ?? [], stored.notes, 'value') : [];
+        if (history === 'confirmed' || (!closingOperations(stored, data).length && pendingNotes.length === 0)) {
             device.discard();
             throw new KindeDraftDiscarded();
         }
