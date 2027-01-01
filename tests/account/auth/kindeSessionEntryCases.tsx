@@ -229,6 +229,21 @@ export function registerKindeSessionEntryCases(ctx: KindeSessionContext): void {
     });
     it('keeps the copy while the outcome is unknown and removes it at the next opening', async () => {
         const draft = 'logbook:v2:user:' + verified.principal.uid + ':sealed:draft:x';
+        localStorage.setItem(draft, 'sealed');
+        vi.spyOn(useDialogStore.getState(), 'showConfirm').mockResolvedValue(true);
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValueOnce(verified).mockResolvedValue({ kind: 'signed-out' });
+        vi.mocked(revokeKindeCandidateSession).mockRejectedValueOnce(new Error('network'));
+        const opened = render(<KindeAccountEntry identityOnly />, { wrapper: host });
+        fireEvent.click(await screen.findByRole('button', { name: 'Esci' }));
+        await screen.findByText(/L’uscita non è confermata/);
+        expect(localStorage.getItem(draft)).toBe('sealed');
+        opened.unmount();
+        render(<KindeAccountEntry identityOnly />, { wrapper: host });
+        await screen.findByText(/^Sei uscito\. I dati dell’account sono stati eliminati/);
+        expect(localStorage.getItem(draft)).toBeNull();
+    });
+    it('keeps a copy written after sign-out was confirmed and the answer was lost', async () => {
+        const draft = 'logbook:v2:user:' + verified.principal.uid + ':sealed:draft:x';
         vi.mocked(readKindeCandidateIdentity).mockResolvedValueOnce(verified).mockResolvedValue({ kind: 'signed-out' });
         vi.mocked(revokeKindeCandidateSession).mockRejectedValueOnce(new Error('network'));
         const opened = render(<KindeAccountEntry identityOnly />, { wrapper: host });
@@ -237,8 +252,8 @@ export function registerKindeSessionEntryCases(ctx: KindeSessionContext): void {
         localStorage.setItem(draft, 'sealed');
         opened.unmount();
         render(<KindeAccountEntry identityOnly />, { wrapper: host });
-        await screen.findByText(/^Sei uscito\. I dati dell’account sono stati eliminati/);
-        expect(localStorage.getItem(draft)).toBeNull();
+        await screen.findByText(/i dati dell’account sono ancora su questo dispositivo/);
+        expect(localStorage.getItem(draft)).toBe('sealed');
     });
     it('stays signed in when leaving with unsaved changes is not confirmed', async () => {
         const draft = 'logbook:v2:user:' + verified.principal.uid + ':sealed:draft:x';
