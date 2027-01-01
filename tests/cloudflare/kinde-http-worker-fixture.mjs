@@ -186,9 +186,11 @@ export async function fixture({ publicFitness = false, authGateBudget, issuer = 
     assert.equal(completed.status, 303);
     assert.equal(completed.headers.get('Location'), ORIGIN + '/');
     const claimCookies = completed.headers.getSetCookie();
-    assert.equal(claimCookies.length, 1);
+    assert.equal(claimCookies.length, 2);
     assert.match(claimCookies[0], /^__Host-logbook_oauth_claim=/);
-    const claimed = await handler(post(SESSION, cookie + '; ' + claimCookies[0].split(';')[0]), env);
+    assert.match(claimCookies[1], /^__Host-logbook_oauth_p[1-9][0-9]*=/);
+    const claimed = await handler(post(SESSION, cookie + '; '
+      + claimCookies.map(value => value.split(';')[0]).join('; ')), env);
     assert.equal(claimed.status, 200);
     const setCookies = claimed.headers.getSetCookie().filter(value =>
       value.startsWith('__Host-logbook_session=') || value.startsWith('__Host-logbook_csrf='));

@@ -111,7 +111,8 @@ async function sessionStatus(request, env) {
   try {
     let cookie = request.headers.get('cookie') ?? '';
     let claimedCookies = null;
-    if (cookie.includes('__Host-logbook_oauth_claim=')
+    if ((cookie.includes('__Host-logbook_oauth_claim=')
+      || cookie.includes('__Host-logbook_oauth_p'))
       && env.DB && typeof env.DB.withSession === 'function') {
       claimedCookies = await claimKindeOAuthSession(env.DB, request, async uid => {
         await requirePinnedIdentityRecoveryAccess(env, uid);
@@ -151,6 +152,12 @@ async function sessionStatus(request, env) {
       headers.set('x-logbook-session-claimed', '1');
       for (const value of claimedCookies) headers.append('Set-Cookie', value);
       headers.append('Set-Cookie', '__Host-logbook_oauth_claim=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0');
+      for (const part of cookie.split(';')) {
+        const name = part.trim().split('=')[0];
+        if (/^__Host-logbook_oauth_p[1-9][0-9]*$/.test(name)) {
+          headers.append('Set-Cookie', name + '=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0');
+        }
+      }
     }
     return Response.json({
       authenticated: true, uid: claims.uid, emailVerified: claims.emailVerified,

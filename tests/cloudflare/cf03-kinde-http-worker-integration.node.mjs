@@ -394,9 +394,11 @@ void test('first-party gateway completes synthetic Kinde → consent → ADK →
     assert.equal(returned.status, 303);
     assert.equal(returned.headers.get('location'), ORIGIN + '/');
     const claimCookies = returned.headers.getSetCookie();
-    assert.equal(claimCookies.length, 1);
+    assert.equal(claimCookies.length, 2);
     assert.match(claimCookies[0], /^__Host-logbook_oauth_claim=/);
-    const claimed = await through(f.post(SESSION, browserBinding + '; ' + claimCookies[0].split(';')[0]));
+    assert.match(claimCookies[1], /^__Host-logbook_oauth_p[1-9][0-9]*=/);
+    const claimed = await through(f.post(SESSION, browserBinding + '; '
+      + claimCookies.map(value => value.split(';')[0]).join('; ')));
     assert.equal(claimed.status, 200);
     const issuedCookies = claimed.headers.getSetCookie().filter(value =>
       value.startsWith('__Host-logbook_session=') || value.startsWith('__Host-logbook_csrf='));
@@ -541,8 +543,9 @@ void test('OAuth guest witness status verifies original intent, current session 
     const complete = await f.handler(new Request(callback, { headers: { cookie: oauthCookie } }), f.env);
     assert.equal(complete.status, 303);
     const claimCookies = complete.headers.getSetCookie();
-    assert.equal(claimCookies.length, 1);
-    const claimed = await f.handler(f.post(SESSION, oauthCookie + '; ' + claimCookies[0].split(';')[0]), f.env);
+    assert.equal(claimCookies.length, 2);
+    const claimed = await f.handler(f.post(SESSION, oauthCookie + '; '
+      + claimCookies.map(value => value.split(';')[0]).join('; ')), f.env);
     assert.equal(claimed.status, 200);
     const cookies = claimed.headers.getSetCookie().filter(item =>
       item.startsWith('__Host-logbook_session=') || item.startsWith('__Host-logbook_csrf='));

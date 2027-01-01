@@ -1,5 +1,5 @@
 import { createKindePrincipalProvisioner, KindePrincipalProvisionError } from './kinde-principal-provisioner.mjs';
-import { hashSessionSecret, readSessionCookie, SESSION_COOKIE } from './session-gate.mjs';
+import { hashSessionSecret, SESSION_COOKIE } from './session-gate.mjs';
 import { issueVerifiedSession } from './session-issuer.mjs';
 import { createKindeDeletionReauthVerifier } from './kinde-login-proof.mjs';
 import { consumeKindeDeletionAttempt, saveKindeDeletionAttempt } from './kinde-deletion-attempts.mjs';
@@ -15,6 +15,7 @@ const DELETION_CALLBACK_PATH = '/api/auth/kinde/deletion/callback';
 const REQUESTED_SCOPES = Object.freeze(['openid', 'email', 'profile']);
 const OAUTH_COOKIE = '__Host-logbook_oauth';
 const OAUTH_CLAIM_COOKIE = '__Host-logbook_oauth_claim';
+const OAUTH_PUBLICATION_COOKIE = '__Host-logbook_oauth_p';
 const DELETION_BROWSER_COOKIE = '__Host-logbook_delete_oauth';
 const DELETION_RECEIPT_COOKIE = '__Host-logbook_delete_receipt';
 const STATE_LIFETIME_MS = 10 * 60 * 1000;
@@ -112,6 +113,23 @@ function oauthClaimBundles(header) {
     bundles.push({ claim: tokens[index], session: tokens[index + 1], csrf: tokens[index + 2] });
   }
   return bundles;
+}
+
+function publicationCookieName(startSeq) {
+  return Number.isSafeInteger(startSeq) && startSeq > 0 ? OAUTH_PUBLICATION_COOKIE + startSeq : null;
+}
+
+function oauthPublicationBundle(header, startSeq) {
+  const name = publicationCookieName(startSeq);
+  if (!name || header == null || header === '') return null;
+  if (typeof header !== 'string' || header.length > 4096) return null;
+  const cookies = header.split(';').map(value => value.trim())
+    .filter(value => value.startsWith(name + '='));
+  if (cookies.length !== 1) return null;
+  const tokens = cookies[0].slice(name.length + 1).split('.');
+  if (tokens.length !== 3 || tokens.some(token => !canonicalToken(token))
+    || new Set(tokens).size !== tokens.length) return null;
+  return { claim: tokens[0], session: tokens[1], csrf: tokens[2] };
 }
 
 function cookieToken(setCookie, name) {
@@ -578,6 +596,12 @@ export function createKindeOAuthFlow(configuration, {
       headers.append('Set-Cookie', OAUTH_CLAIM_COOKIE + '='
         + bundles.flatMap(bundle => [bundle.claim, bundle.session, bundle.csrf]).join('.')
         + '; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=' + (CLAIM_LIFETIME_MS / 1000));
+      // A delayed older callback can replace the shared claim cookie. This
+      // publication cookie keeps the current tokens under a name that older
+      // response cannot overwrite.
+      headers.append('Set-Cookie', publicationCookieName(saved.start_seq) + '='
+        + [claim, sessionToken, csrfToken].join('.')
+        + '; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=' + (CLAIM_LIFETIME_MS / 1000));
       return new Response(null, { status: 303, headers });
     } catch {
       return denied(503, phase);
@@ -593,18 +617,25 @@ export function createKindeOAuthFlow(configuration, {
     try {
       const browserHash = await digestHex(browser);
       const publication = await db.withSession('first-primary').prepare(
-        'SELECT attempt_state_hash FROM auth_oauth_publications WHERE browser_hash = ?'
+        'SELECT attempt_state_hash, start_seq FROM auth_oauth_publications WHERE browser_hash = ?'
       ).bind(browserHash).first();
-      if (!publication || typeof publication.attempt_state_hash !== 'string') return null;
+      if (!publication || typeof publication.attempt_state_hash !== 'string'
+        || !Number.isSafeInteger(publication.start_seq) || publication.start_seq < 1) return null;
+      const published = oauthPublicationBundle(cookie, publication.start_seq);
+      const candidates = published
+        ? [published, ...bundles.filter(bundle => bundle.claim !== published.claim)]
+        : bundles;
       const now = Date.now();
-      for (const bundle of bundles) {
+      for (const bundle of candidates) {
         const claimHash = await digestHex(bundle.claim);
         // Concurrent tabs can present the same claim before either response
         // plants the session cookies. Both reads must receive those cookies.
+        // A revoked session must not be replayed from a delayed claim cookie.
         const saved = await db.withSession('first-primary').prepare(`
-          SELECT uid, guest_transfer_hash FROM auth_oauth_session_claims
-          WHERE claim_hash = ? AND browser_hash = ? AND attempt_state_hash = ? AND expires_at_ms > ?
-            AND session_token_hash = ? AND csrf_token_hash = ?
+          SELECT c.uid, c.guest_transfer_hash FROM auth_oauth_session_claims c
+          JOIN auth_sessions s ON s.token_hash = c.session_token_hash AND s.csrf_hash = c.csrf_token_hash
+          WHERE c.claim_hash = ? AND c.browser_hash = ? AND c.attempt_state_hash = ? AND c.expires_at_ms > ?
+            AND c.session_token_hash = ? AND c.csrf_token_hash = ? AND s.revoked_at_ms IS NULL
         `).bind(claimHash, browserHash, publication.attempt_state_hash, now,
           await hashSessionSecret(bundle.session), await hashSessionSecret(bundle.csrf)).first();
         if (!saved || typeof saved.uid !== 'string' || saved.uid.length < 1) continue;
@@ -616,39 +647,7 @@ export function createKindeOAuthFlow(configuration, {
         if (requireAccountAccess !== null) await requireAccountAccess(saved.uid);
         return sessionSetCookies(bundle.session, bundle.csrf);
       }
-      // A delayed older callback can replace the claim cookie after a newer
-      // login. The browser binding still names the current publication.
-      // A live session cookie already belongs to that newer login. Logout
-      // leaves the previous cookies in the browser, so a revoked leftover
-      // must not block reclaiming the current publication.
-      const existingSession = readSessionCookie(cookie);
-      if (existingSession) {
-        const live = await db.withSession('first-primary').prepare(
-          'SELECT 1 AS live FROM auth_sessions WHERE token_hash = ? AND revoked_at_ms IS NULL'
-        ).bind(await hashSessionSecret(existingSession)).first();
-        if (live?.live === 1) return null;
-      }
-      // Keep the current claim until expiry. A lost Set-Cookie must be able
-      // to reclaim the same publication; matching still requires the cookie
-      // tokens, and a live session cookie already skips this fallback.
-      const pending = await db.withSession('first-primary').prepare(`
-        SELECT uid, guest_transfer_hash FROM auth_oauth_session_claims
-        WHERE browser_hash = ? AND attempt_state_hash = ? AND expires_at_ms > ?
-        ORDER BY expires_at_ms DESC LIMIT 1
-      `).bind(browserHash, publication.attempt_state_hash, now).first();
-      if (!pending || typeof pending.uid !== 'string' || pending.uid.length < 1) return null;
-      if (pending.guest_transfer_hash !== null
-        && (typeof pending.guest_transfer_hash !== 'string'
-          || !GUEST_TRANSFER_HASH.test(pending.guest_transfer_hash))) {
-        return null;
-      }
-      if (requireAccountAccess !== null) await requireAccountAccess(pending.uid);
-      const issued = await issueVerifiedSession(db, pending.uid, pending.guest_transfer_hash);
-      if (!issued || !Array.isArray(issued.setCookies) || issued.setCookies.length !== 2) {
-        throw new KindeOAuthError();
-      }
-      if (requireAccountAccess !== null) await requireAccountAccess(pending.uid);
-      return issued.setCookies;
+      return null;
     } catch {
       return null;
     }

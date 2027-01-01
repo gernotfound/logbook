@@ -132,11 +132,15 @@ export async function createKindeOAuthFixture() {
   async function finishLogin(flow, database, request) {
     const response = await flow.complete(database, request);
     if (response.status !== 303) return response;
-    const claim = response.headers.getSetCookie().find(cookie => cookie.startsWith('__Host-logbook_oauth_claim='));
-    if (!claim) return response;
+    const claimCookies = response.headers.getSetCookie().filter(cookie =>
+      cookie.startsWith('__Host-logbook_oauth_claim=')
+      || /^__Host-logbook_oauth_p[1-9][0-9]*=/.test(cookie));
+    if (claimCookies.length === 0) return response;
     const browser = request.headers.get('cookie') ?? '';
     const claimed = await flow.claimSession(database, new Request(appOrigin + '/api/auth/session', {
-      method: 'POST', headers: { cookie: browser + '; ' + claim.split(';')[0] },
+      method: 'POST', headers: {
+        cookie: browser + '; ' + claimCookies.map(cookie => cookie.split(';')[0]).join('; '),
+      },
     }));
     if (!claimed) return response;
     const headers = new Headers(response.headers);
