@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { regressionScriptPath } from './verify-main-release-regressions.mjs';
 import { checkProductionBuildSecrets } from './check-production-build-secrets.mjs';
+import { checkGithubActionPins, readWorkflowSources } from './check-github-action-pins.mjs';
 
 const workflowPath = '.github/workflows/verification.yml';
 const failures = [];
@@ -12,6 +13,13 @@ if (!existsSync(workflowPath)) {
 }
 
 const workflow = readFileSync(workflowPath, 'utf8');
+failures.push(...checkGithubActionPins(readWorkflowSources()));
+const pinRegressions = spawnSync(process.execPath, ['--test', 'scripts/check-github-action-pins-regressions.mjs'], {
+  encoding: 'utf8',
+});
+if (pinRegressions.status !== 0) {
+  failures.push('GitHub Action pin regressions failed');
+}
 const cloudflareWorkflow = readFileSync('.github/workflows/cloudflare-candidate.yml', 'utf8');
 failures.push(...checkProductionBuildSecrets(cloudflareWorkflow));
 const packageJson = JSON.parse(readFileSync('package.json', 'utf8'));
