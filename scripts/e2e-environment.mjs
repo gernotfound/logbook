@@ -2,6 +2,16 @@
 // Vite loads .env files by default; the E2E runner also disables that load.
 import { withoutLegacyBackend } from './public-frontend-environment.mjs';
 
+/** Apply the isolated E2E environment to the current process before Vite runs. */
+export function applyIsolatedE2eEnvironment(target = process.env) {
+  const safeEnvironment = createIsolatedE2eEnvironment(target);
+  for (const key of Object.keys(target)) {
+    if (!(key in safeEnvironment)) delete target[key];
+  }
+  Object.assign(target, safeEnvironment);
+  return safeEnvironment;
+}
+
 /** @param {Record<string, string | undefined>} source */
 export function createIsolatedE2eEnvironment(source) {
   const isolated = {};
