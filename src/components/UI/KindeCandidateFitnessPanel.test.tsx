@@ -78,6 +78,17 @@ async function waitForReadyDiary() {
     await screen.findByRole('navigation', { name: 'Navigazione principale' });
 }
 
+async function withMockedScrollY(run: (setScroll: (value: number) => void) => Promise<void>) {
+    const original = Object.getOwnPropertyDescriptor(window, 'scrollY');
+    const setScroll = (value: number) => Object.defineProperty(window, 'scrollY', { configurable: true, value });
+    try {
+        await run(setScroll);
+    } finally {
+        if (original) Object.defineProperty(window, 'scrollY', original);
+        else Reflect.deleteProperty(window, 'scrollY');
+    }
+}
+
 describe('Kinde account navigation', () => {
     beforeEach(() => {
         vi.clearAllMocks();
@@ -204,9 +215,7 @@ describe('Kinde account navigation', () => {
     });
 
     it('restores section and Settings scroll positions and resets a reselected section', async () => {
-        const original = Object.getOwnPropertyDescriptor(window, 'scrollY');
-        const setScroll = (value: number) => Object.defineProperty(window, 'scrollY', { configurable: true, value });
-        try {
+        await withMockedScrollY(async setScroll => {
             render(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: null }} />);
             await waitForReadyDiary();
             const nav = screen.getByRole('navigation', { name: 'Navigazione principale' });
@@ -227,10 +236,7 @@ describe('Kinde account navigation', () => {
             expect(window.scrollTo).toHaveBeenLastCalledWith({ top: 0, behavior: 'instant' });
             fireEvent.click(screen.getByRole('button', { name: 'Torna alla Home' }));
             expect(window.scrollTo).toHaveBeenLastCalledWith({ top: 75, behavior: 'instant' });
-        } finally {
-            if (original) Object.defineProperty(window, 'scrollY', original);
-            else Reflect.deleteProperty(window, 'scrollY');
-        }
+        });
     });
 
     it('mounts an account section only on first visit and then keeps its editors', async () => {
@@ -304,9 +310,7 @@ describe('Kinde account navigation', () => {
     });
 
     it('restores section scroll after the visible lazy chunk commits, even if a hidden chunk arrives first', async () => {
-        const original = Object.getOwnPropertyDescriptor(window, 'scrollY');
-        const setScroll = (value: number) => Object.defineProperty(window, 'scrollY', { configurable: true, value });
-        try {
+        await withMockedScrollY(async setScroll => {
             render(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: null }} />);
             await waitForReadyDiary();
             const nav = screen.getByRole('navigation', { name: 'Navigazione principale' });
@@ -320,10 +324,7 @@ describe('Kinde account navigation', () => {
             setScroll(90);
             fireEvent.click(within(nav).getByRole('button', { name: 'Home' }));
             expect(window.scrollTo).toHaveBeenLastCalledWith({ top: 180, behavior: 'instant' });
-        } finally {
-            if (original) Object.defineProperty(window, 'scrollY', original);
-            else Reflect.deleteProperty(window, 'scrollY');
-        }
+        });
     });
 
     it('opens the verified Home and navigates without consulting the guest store', async () => {
