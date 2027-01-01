@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
-import { approvedInstallScripts, checkInstallScripts } from './check-install-scripts.mjs';
+import {
+  approvedInstallScripts, approvedWranglerInstallScripts, checkInstallScripts, checkWranglerLockfile,
+} from './check-install-scripts.mjs';
 
 function expectedLockfile() {
   return {
@@ -52,11 +54,24 @@ void test('Wrangler and every transitive package are exact registry bytes in the
   assert.deepEqual(Object.keys(manifest.dependencies), ['wrangler']);
   assert.match(manifest.dependencies.wrangler, /^\d+\.\d+\.\d+$/);
   assert.equal(lock.packages['node_modules/wrangler'].version, manifest.dependencies.wrangler);
+  assert.deepEqual(checkWranglerLockfile(lock, manifest), []);
   for (const [path, info] of Object.entries(lock.packages)) {
     if (path === '') continue;
     assert.match(info.resolved ?? '', /^https:\/\/registry\.npmjs\.org\//, path);
     assert.match(info.integrity ?? '', /^sha512-/, path);
   }
+});
+
+void test('rejects an unreviewed Wrangler lifecycle script before install', () => {
+  const manifest = readJson('tools/wrangler/package.json');
+  const lock = structuredClone(readJson('tools/wrangler/package-lock.json'));
+  lock.packages['node_modules/unreviewed-wrangler-hook'] = {
+    version: '1.0.0', resolved: 'https://registry.npmjs.org/unreviewed-wrangler-hook/-/unreviewed-wrangler-hook-1.0.0.tgz',
+    integrity: 'sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==',
+    hasInstallScript: true,
+  };
+  assert.match(checkWranglerLockfile(lock, manifest).join('\n'), /Unreviewed Wrangler lifecycle script/);
+  assert.equal(Object.keys(approvedWranglerInstallScripts).length, 3);
 });
 
 void test('no workflow, package script or operator tool downloads an unlocked Wrangler', () => {

@@ -450,7 +450,7 @@ void test('privileged Static Assets deploy pins supported Node before Wrangler, 
   );
   assert.equal(privilegedStaticDeploymentUsesSupportedNode(workflow), true);
   const oldSetup = `      - name: Setup Node.js for privileged deploy and smoke
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
           package-manager-cache: false

@@ -52,7 +52,7 @@ function fixture(t) {
     'lint:a11y': 'oxlint --config .oxlintrc.a11y.json',
     'lint:type-aware': 'oxlint --config .oxlintrc.type-aware.json',
     'lint:baseline': 'node scripts/check-lint-baseline.mjs',
-    'test:ci-contract': 'node scripts/check-ci-contract.mjs',
+    'test:ci-contract': 'node --test scripts/check-github-action-pins-regressions.mjs && node scripts/check-github-action-pins.mjs && node scripts/check-ci-contract.mjs',
     'test:typecheck-coverage': 'node scripts/check-typecheck-coverage.mjs',
     'test:typecheck:m5': 'tsc --noEmit -p tsconfig.m5-tests.json',
     'test:quality:m5': 'node scripts/check-m5-test-quality.mjs',
