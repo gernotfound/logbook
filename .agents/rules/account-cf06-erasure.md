@@ -60,9 +60,12 @@ e status della cancellazione. Il Worker privato restituisce 404 con il
 flag di cancellazione spento. Con il flag attivo, start e callback richiedono
 anche binding indipendente, pin esatto e registro aperto. Verificare la
 configurazione distribuita prima di un collaudo autorizzato.
-Il callback restituisce soltanto richiesta in elaborazione, revoca sessione,
-CSRF e cookie OAuth, conservando una ricevuta di recupero già emessa
-prima del redirect; non dichiara `complete`.
+Il callback restituisce soltanto richiesta in elaborazione e ritira il cookie
+OAuth di cancellazione, conservando una ricevuta di recupero già emessa
+prima del redirect; non dichiara `complete`. Non emette cancellazioni
+Set-Cookie dei nomi di sessione e CSRF condivisi: una risposta tardiva
+potrebbe cancellare i cookie di un accesso successivo. La sessione D1
+resta revocata e quei cookie scadono o vengono sostituiti.
 Conferma UI, enrollment, rotazione/custodia reale della chiave,
 binding provider Recovery, continuità/GO operativo e smoke reali restano
 gate separati. I trigger di deploy di entrambi i Worker privati devono

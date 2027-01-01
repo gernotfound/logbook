@@ -108,7 +108,9 @@ export function registerManualDeletionHttpTests() {
       const result = await f.handler(callback, f.env);
       assert.equal(result.status, 200);
       assert.match(await result.text(), /salvati online è iniziata/);
-      assert.equal(result.headers.getSetCookie().length, 3);
+      assert.equal(result.headers.getSetCookie().some(cookie => cookie.startsWith('__Host-logbook_session=')
+        || cookie.startsWith('__Host-logbook_csrf=')), false,
+      'a deletion response must not clear cookies that a later login may already have replaced');
       assert.equal(result.headers.getSetCookie().some(cookie => cookie.startsWith('__Host-logbook_delete_receipt=')), false);
       assert.equal(f.sqlite.prepare('SELECT status FROM auth_principals').get().status, 'disabled');
       assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_account_erasure_intents').get().n, 1);
@@ -189,7 +191,9 @@ export function registerManualDeletionHttpTests() {
       assert.doesNotMatch(page, /stat[oi] eliminat/);
       assert.match(page, /color-scheme: dark/);
       assert.match(page, /href="\/"[^>]*>Torna a TheLogBook/);
-      assert.equal(accepted.headers.getSetCookie().length, 3);
+      assert.equal(accepted.headers.getSetCookie().some(cookie => cookie.startsWith('__Host-logbook_session=')
+        || cookie.startsWith('__Host-logbook_csrf=')), false);
+      assert.equal(accepted.headers.getSetCookie().some(cookie => cookie.startsWith('__Host-logbook_delete_oauth=;')), true);
       assert.equal((await f.handler(f.post(SESSION, login.cookie), f.env)).status, 401);
       const requestStatus = binding => frontend.fetch(new Request(ORIGIN + DELETION_STATUS, {
         headers: { cookie: receiptCookie, 'sec-fetch-site': 'same-origin',
@@ -278,7 +282,7 @@ export function registerManualDeletionHttpTests() {
       assert.equal(pending.status, 202, 'a recorded decision is not reported as a failed request');
       assert.match(await pending.text(), /salvati online partirà da sola/);
       assert.deepEqual(pending.headers.getSetCookie().map(cookie => cookie.split(';')[0]),
-        ['__Host-logbook_session=', '__Host-logbook_csrf=', '__Host-logbook_delete_oauth=']);
+        ['__Host-logbook_delete_oauth=']);
       f.env.RECOVERY_DB.withSession = original;
       assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_account_erasure_intents').get().n, 1);
       assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_account_erasure_requests').get().n, 0);
