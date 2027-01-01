@@ -202,7 +202,7 @@ jobs:
         run: node scripts/check-install-scripts.mjs
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       - name: Build exact-SHA E2E bundles
         run: npm run build:e2e

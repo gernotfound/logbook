@@ -55,7 +55,8 @@ async function listFiles(root) {
     }
   }
   await walk(root);
-  files.sort();
+  // Default sort() stringifies values; keep the digest order explicit and stable.
+  files.sort((left, right) => (left < right ? -1 : left > right ? 1 : 0));
   return files;
 }
 
