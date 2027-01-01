@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { regressionScriptPath } from './verify-main-release-regressions.mjs';
 import { checkProductionBuildSecrets } from './check-production-build-secrets.mjs';
-import { checkGithubActionPins, readWorkflowSources } from './check-github-action-pins.mjs';
+import { checkGithubActionPins, readWorkflowSources, reviewedActionPins } from './check-github-action-pins.mjs';
 
 const workflowPath = '.github/workflows/verification.yml';
 const failures = [];
@@ -13,6 +13,9 @@ if (!existsSync(workflowPath)) {
 }
 
 const workflow = readFileSync(workflowPath, 'utf8');
+if (Object.keys(reviewedActionPins).length < 1) {
+  failures.push('GitHub Action pin review is empty');
+}
 failures.push(...checkGithubActionPins(readWorkflowSources()));
 const pinRegressions = spawnSync(process.execPath, ['--test', 'scripts/check-github-action-pins-regressions.mjs'], {
   encoding: 'utf8',

@@ -6,6 +6,7 @@
     "vendor/picomatch/posix.js",
     "vendor/picomatch/lib/utils.js",
     "cloudflare/sec1c-local-operator.mjs",
-    "cloudflare/jobs/erasure-worker-entrypoint.mjs"
+    "cloudflare/jobs/erasure-worker-entrypoint.mjs",
+    "scripts/check-github-action-pins-regressions.mjs"
   ]
 }
