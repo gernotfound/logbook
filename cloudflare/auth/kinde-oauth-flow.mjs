@@ -405,9 +405,10 @@ export function createKindeOAuthFlow(configuration, {
       // concurrent callback can receive a verifier; ambiguous results never
       // trigger exchange or issuance. An OAuth error also consumes its state.
       const saved = await db.withSession('first-primary').prepare(
-        'DELETE FROM auth_oauth_attempts WHERE state_hash = ? AND browser_hash = ? AND expires_at_ms > ? RETURNING code_verifier, nonce, guest_transfer_hash'
+        'DELETE FROM auth_oauth_attempts WHERE state_hash = ? AND browser_hash = ? AND expires_at_ms > ? RETURNING code_verifier, nonce, guest_transfer_hash, issued_at_ms'
       ).bind(stateHash, browserHash, Date.now()).first();
       if (!saved || !canonicalToken(saved.code_verifier) || !canonicalToken(saved.nonce)
+        || !Number.isSafeInteger(saved.issued_at_ms) || saved.issued_at_ms < 1
         || (saved.guest_transfer_hash !== null
           && (!GUEST_TRANSFER_HASH.test(saved.guest_transfer_hash) || input.shortcut !== null))) {
         return denied(400);
@@ -453,15 +454,34 @@ export function createKindeOAuthFlow(configuration, {
       // Denial may survive an application D1 rollback. No cookie may be
       // delivered without fresh Recovery proof on both sides of issuance.
       if (requireAccountAccess !== null) await requireAccountAccess(principal.uid);
+      // A slower callback from an earlier tab must not replace the session a
+      // later attempt already published for this browser.
+      const publishedAt = Date.now();
+      const claimed = await db.withSession('first-primary').prepare(`
+        INSERT INTO auth_oauth_publications (
+          browser_hash, attempt_issued_at_ms, attempt_state_hash, published_at_ms
+        ) VALUES (?, ?, ?, ?)
+        ON CONFLICT(browser_hash) DO UPDATE SET
+          attempt_issued_at_ms = excluded.attempt_issued_at_ms,
+          attempt_state_hash = excluded.attempt_state_hash,
+          published_at_ms = excluded.published_at_ms
+        WHERE excluded.attempt_issued_at_ms > auth_oauth_publications.attempt_issued_at_ms
+          OR (excluded.attempt_issued_at_ms = auth_oauth_publications.attempt_issued_at_ms
+            AND excluded.attempt_state_hash > auth_oauth_publications.attempt_state_hash)
+        RETURNING attempt_state_hash
+      `).bind(browserHash, saved.issued_at_ms, stateHash, publishedAt).first();
+      const headers = noStoreHeaders();
+      // Only a fixed destination bound to the consumed state can affect navigation.
+      // The app must still read back identity, consent and archive readiness.
+      headers.set('Location', config.appOrigin + (input.shortcut === null ? '/' : '/?tab=' + input.shortcut));
+      if (!claimed || claimed.attempt_state_hash !== stateHash) {
+        return new Response(null, { status: 303, headers });
+      }
       const issued = await issueVerifiedSession(db, principal.uid, saved.guest_transfer_hash);
       if (!issued || !Array.isArray(issued.setCookies) || issued.setCookies.length !== 2) {
         throw new KindeOAuthError();
       }
       if (requireAccountAccess !== null) await requireAccountAccess(principal.uid);
-      const headers = noStoreHeaders();
-      // Only a fixed destination bound to the consumed state can affect navigation.
-      // The app must still read back identity, consent and archive readiness.
-      headers.set('Location', config.appOrigin + (input.shortcut === null ? '/' : '/?tab=' + input.shortcut));
       for (const cookie of issued.setCookies) headers.append('Set-Cookie', cookie);
       return new Response(null, { status: 303, headers });
     } catch {

@@ -520,9 +520,44 @@ void test('parallel tabs reuse browser binding without sharing OAuth state or ve
     assert.notEqual(a.nonce, b.nonce);
     assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_oauth_attempts').get().n, 2);
     assert.equal((await f.oauth.complete(f.db, f.callback(b, 'code-b'))).status, 303);
-    assert.equal((await f.oauth.complete(f.db, f.callback(a, 'code-a'))).status, 303);
-    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions').get().n, 2);
+    const late = await f.oauth.complete(f.db, f.callback(a, 'code-a'));
+    assert.equal(late.status, 303);
+    assert.deepEqual(late.headers.getSetCookie(), []);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions WHERE revoked_at_ms IS NULL').get().n, 1);
     assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_principals').get().n, 1);
+  } finally { f.close(); }
+});
+
+void test('a newer OAuth attempt still replaces the session published by an earlier login', async () => {
+  const f = await fixture();
+  try {
+    const first = await f.start();
+    const published = await f.oauth.complete(f.db, f.callback(first, 'code-first'));
+    assert.equal(published.status, 303);
+    const second = await f.start(first.cookie);
+    const replaced = await f.oauth.complete(f.db, f.callback(second, 'code-second'));
+    assert.equal(replaced.status, 303);
+    assert.equal(replaced.headers.getSetCookie().length, 2);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions WHERE revoked_at_ms IS NULL').get().n, 1);
+  } finally { f.close(); }
+});
+
+void test('a late older OAuth callback cannot replace the session already published by a newer tab', async () => {
+  const f = await fixture();
+  try {
+    const older = await f.start();
+    f.sqlite.exec('UPDATE auth_oauth_attempts SET issued_at_ms = issued_at_ms - 1000, expires_at_ms = expires_at_ms - 1000');
+    const newer = await f.start(older.cookie);
+    const published = await f.oauth.complete(f.db, f.callback(newer, 'code-newer'));
+    assert.equal(published.status, 303);
+    const valid = published.headers.getSetCookie().map(cookie => cookie.split(';')[0]);
+    assert.equal(valid.length, 2);
+    const late = await f.oauth.complete(f.db, f.callback(older, 'code-older'));
+    assert.equal(late.status, 303);
+    assert.deepEqual(late.headers.getSetCookie(), []);
+    const live = f.sqlite.prepare('SELECT token_hash FROM auth_sessions WHERE revoked_at_ms IS NULL').all();
+    assert.equal(live.length, 1);
+    assert.equal(live[0].token_hash, createHash('sha256').update(valid[0].split('=')[1]).digest('hex'));
   } finally { f.close(); }
 });
 

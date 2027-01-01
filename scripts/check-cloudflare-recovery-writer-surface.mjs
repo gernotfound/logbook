@@ -20,7 +20,7 @@ const REVIEWED = Object.freeze({
   'auth/kinde-deletion-attempts.mjs': ['kinde_deletion_oauth_attempts'],
   'auth/kinde-deletion-webhook.mjs': ['kinde_account_erasure_provider_events'],
   'auth/kinde-foreground-activity.mjs': ['kinde_account_activity'],
-  'auth/kinde-oauth-flow.mjs': ['auth_oauth_attempts'],
+  'auth/kinde-oauth-flow.mjs': ['auth_oauth_attempts', 'auth_oauth_publications'],
   'auth/kinde-principal-provisioner.mjs': ['auth_principals', 'kinde_guest_registration_bindings'],
   'auth/session-issuer.mjs': ['auth_sessions'],
   'jobs/health-erasure-worker.mjs': [
@@ -69,7 +69,7 @@ const REVIEWED_D1_CALLS = Object.freeze({
   // Extra prepare/withSession is a read-only replacement attestation on 401.
   'auth/kinde-http-worker.mjs': [2, 0, 0, 2],
   'auth/kinde-manual-deletion-http.mjs': [1, 0, 0, 1],
-  'auth/kinde-oauth-flow.mjs': [3, 0, 0, 2],
+  'auth/kinde-oauth-flow.mjs': [4, 0, 0, 3],
   'auth/kinde-principal-provisioner.mjs': [5, 0, 2, 1],
   'auth/session-gate.mjs': [1, 0, 0, 1],
   'auth/session-issuer.mjs': [1, 0, 0, 0],
@@ -115,7 +115,7 @@ const REVIEWED_D1_MODULE_BLOBS = Object.freeze({
   'auth/kinde-foreground-activity.mjs': [1074459013, 78816982, 1552587946, 75055883, 671934170],
   'auth/kinde-http-worker.mjs': [1043521926, 2306251402, 1849329921, 3230660288, 1733413321],
   'auth/kinde-manual-deletion-http.mjs': [2534884035, 2266840570, 208230582, 3136700723, 1449167968],
-  'auth/kinde-oauth-flow.mjs': [1038120004, 178157234, 1311418923, 2922006059, 1240688757],
+  'auth/kinde-oauth-flow.mjs': [2241445029, 1199723807, 3531971118, 353525299, 3694318074],
   'auth/kinde-principal-provisioner.mjs': [1629562771, 4103668493, 1533239871, 525606720, 2699238818],
   'auth/session-gate.mjs': [2023255008, 2698554506, 1573726681, 1675006822, 2942424372],
   'auth/session-issuer.mjs': [2093458276, 3876154855, 2339938293, 4143927697, 624196898],
