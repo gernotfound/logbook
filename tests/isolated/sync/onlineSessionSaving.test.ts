@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto';
+import equal from 'fast-deep-equal';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clear, del, get, set } from 'idb-keyval';
 import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
@@ -8,6 +9,7 @@ import * as cipher from '../../../src/lib/sync/secureArchiveCipher';
 import { LEGAL_VERSIONS } from '../../../src/lib/legalVersions';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { projectDocuments } from '../../../src/lib/sync/documentProjection';
+import { calculateLoggedMealTotals } from '../../../src/lib/nutrition/calculateLoggedMealTotals';
 import type { DomainOperation } from '../../../src/lib/sync/domainOperations';
 import type { OnlineDraftAttempt } from '../../../src/lib/sync/onlineDraftAttempt';
 import { sealOnlineCloudDocument } from '../../../src/lib/sync/cloudDocumentCipher';
@@ -605,6 +607,188 @@ describe('ordinary save reuses a verified archive only while the head still matc
         cloud.transport.page.mockClear();
         expect(await open(cloud)).toMatchObject({ kind: 'ready', snapshot: { revision: 7 } });
         expect(cloud.transport.page).toHaveBeenCalled();
+    });
+});
+
+describe('ordinary account saves project only the touched documents', () => {
+    const day = (date: string, fields: Record<string, unknown> = {}) => ({
+        date, kcal: 0, carbs: 0, pro: 0, fat: 0, meals: [], supplementsIntake: [], ...fields,
+    });
+    const committedPaths = (cloud: Server) =>
+        [...cloud.transport.commit.mock.lastCall![0].documents.map(entry => entry.path)].sort();
+    const replacementsFromFullProjection = (current: UserData, desired: UserData) => {
+        const before = projectDocuments(current, catalog);
+        const after = projectDocuments(desired, catalog);
+        return [...new Set([...before.keys(), ...after.keys()])]
+            .filter(path => !equal(before.get(path) ?? {}, after.get(path) ?? {}))
+            .sort();
+    };
+
+    it('writes the same documents as a full projection and leaves other months untouched', async () => {
+        const cloud = server({
+            history: [workout('w-nov', '2026-11-10'), workout('w-dec', '2026-12-10')],
+            nutrition: {
+                '2026-11-11': day('2026-11-11', { steps: 10 }),
+                '2026-12-10': day('2026-12-10', { weight: 80 }),
+                '2026-12-11': day('2026-12-11', { steps: 20 }),
+            },
+        });
+        await open(cloud);
+        const current = (await snapshot()).data;
+        const beforeArchive = await readOnlineLocalArchive(scope);
+        expect(await submit(cloud, { type: 'activity-steps.set', date: '2026-12-14', steps: 1234 })).toBe('acknowledged');
+        const desired = (await snapshot()).data;
+        expect(committedPaths(cloud)).toEqual(replacementsFromFullProjection(current, desired));
+        expect(committedPaths(cloud)).toEqual(['nutrition_months/2026-12']);
+        const afterArchive = await readOnlineLocalArchive(scope);
+        for (const path of ['', 'history_months/2026-11', 'history_months/2026-12', 'nutrition_months/2026-11']) {
+            expect(afterArchive.documents.find(doc => doc.path === path)?.business)
+                .toEqual(beforeArchive.documents.find(doc => doc.path === path)?.business);
+        }
+        expect(desired.nutrition?.['2026-12-10'].weight).toBe(80);
+        expect(desired.nutrition?.['2026-12-11'].steps).toBe(20);
+        expect(desired.nutrition?.['2026-12-14'].steps).toBe(1234);
+        expect(desired.history?.map(item => item.id).sort()).toEqual(['w-dec', 'w-nov']);
+    });
+
+    it('moves a workout across months without dropping the other sessions', async () => {
+        const cloud = server({ history: [workout('w1', '2026-11-10'), workout('w2', '2026-11-11')] });
+        await open(cloud);
+        const current = (await snapshot()).data;
+        expect(await submit(cloud, { type: 'history.upsert', workout: workout('w1', '2026-12-02') })).toBe('acknowledged');
+        const desired = (await snapshot()).data;
+        expect(committedPaths(cloud)).toEqual(replacementsFromFullProjection(current, desired));
+        expect(committedPaths(cloud)).toEqual(['history_months/2026-11', 'history_months/2026-12']);
+        expect(desired.history?.map(item => item.id).sort()).toEqual(['w1', 'w2']);
+        expect((await readOnlineLocalArchive(scope)).documents.find(doc => doc.path === 'history_months/2026-11')?.business)
+            .toEqual({ w2: expect.objectContaining({ id: 'w2' }) });
+    });
+
+    it('adds the first month of an opened account without rewriting the existing root', async () => {
+        const cloud = server({});
+        await open(cloud);
+        const before = await readOnlineLocalArchive(scope);
+        expect(before.documents.map(doc => doc.path)).toEqual(['']);
+        expect(await submit(cloud, { type: 'activity-steps.set', date: '2026-12-14', steps: 50 })).toBe('acknowledged');
+        expect(committedPaths(cloud)).toEqual(['nutrition_months/2026-12']);
+        expect((await snapshot()).data.nutrition?.['2026-12-14'].steps).toBe(50);
+        expect((await readOnlineLocalArchive(scope)).documents.find(doc => doc.path === '')?.business)
+            .toEqual(before.documents.find(doc => doc.path === '')?.business);
+    });
+
+    it('merges a stale editor against later data in the same month', async () => {
+        const cloud = server({ nutrition: { '2026-12-10': day('2026-12-10', { steps: 10, weight: 80 }) } });
+        await open(cloud);
+        const shown = (await snapshot()).data;
+        expect(await submit(cloud, { type: 'activity-steps.set', date: '2026-12-10', steps: 99 })).toBe('acknowledged');
+        expect(await submitOnlineDomainOperations(scope, (await snapshot()).revision,
+            { type: 'nutrition-day.patch', date: '2026-12-10', patch: { weight: 81 } },
+            legalConsent, catalog, key, cloud.transport, undefined, { shown })).toBe('acknowledged');
+        const saved = (await snapshot()).data.nutrition?.['2026-12-10'];
+        expect(saved).toMatchObject({ steps: 99, weight: 81 });
+    });
+
+    it('empties a month shard when its last workout is removed and keeps the other month', async () => {
+        const cloud = server({ history: [workout('w1', '2026-11-10'), workout('w2', '2026-12-10')] });
+        await open(cloud);
+        const current = (await snapshot()).data;
+        expect(await submit(cloud, { type: 'history.delete', id: 'w1' })).toBe('acknowledged');
+        const desired = (await snapshot()).data;
+        expect(committedPaths(cloud)).toEqual(replacementsFromFullProjection(current, desired));
+        expect(committedPaths(cloud)).toEqual(['history_months/2026-11']);
+        expect(desired.history?.map(item => item.id)).toEqual(['w2']);
+        expect((await readOnlineLocalArchive(scope)).documents.find(doc => doc.path === 'history_months/2026-11')?.business)
+            .toEqual({});
+    });
+
+    it('saves a meal without dropping the other day or recomputing another month', async () => {
+        const meal = { id: 'meal-1', name: 'Riso', meal: 'pranzo', quantity: 100, baseQty: 100, kcal: 350, carbs: 75, pro: 7, fat: 1 };
+        const other = { id: 'meal-2', name: 'Pane', meal: 'pranzo', quantity: 50, baseQty: 100, kcal: 100, carbs: 20, pro: 4, fat: 1 };
+        const cloud = server({
+            nutrition: {
+                '2026-11-11': day('2026-11-11', { steps: 10 }),
+                '2026-12-10': day('2026-12-10', { meals: [other], ...calculateLoggedMealTotals([other]) }),
+                '2026-12-11': day('2026-12-11', { weight: 80 }),
+            },
+        });
+        await open(cloud);
+        const current = (await snapshot()).data;
+        expect(await submit(cloud, { type: 'nutrition-meal.upsert', date: '2026-12-10', meal })).toBe('acknowledged');
+        const desired = (await snapshot()).data;
+        expect(committedPaths(cloud)).toEqual(replacementsFromFullProjection(current, desired));
+        expect(committedPaths(cloud)).toEqual(['nutrition_months/2026-12']);
+        expect(calculateLoggedMealTotals([meal, other])).toEqual({ kcal: 400, carbs: 85, pro: 9, fat: 1.5 });
+        expect(desired.nutrition?.['2026-12-10']).toMatchObject({ kcal: 400, carbs: 85, pro: 9, fat: 1.5 });
+        expect(desired.nutrition?.['2026-12-10'].meals?.map(item => item.id).sort()).toEqual(['meal-1', 'meal-2']);
+        expect(desired.nutrition?.['2026-12-11'].weight).toBe(80);
+        expect(desired.nutrition?.['2026-11-11'].steps).toBe(10);
+    });
+
+    it('completes a workout into history without rewriting another month', async () => {
+        const cloud = server({
+            activeWorkout: workout('w-dec'),
+            history: [workout('w-nov', '2026-11-10'), workout('w-kept', '2026-12-09')],
+        });
+        await open(cloud);
+        const current = (await snapshot()).data;
+        expect(await submit(cloud, complete(workout('w-dec')))).toBe('acknowledged');
+        const desired = (await snapshot()).data;
+        expect(committedPaths(cloud)).toEqual(replacementsFromFullProjection(current, desired));
+        expect(committedPaths(cloud)).toEqual(['', 'history_months/2026-12']);
+        expect(desired.activeWorkout).toBeNull();
+        expect(desired.history?.map(item => item.id).sort()).toEqual(['w-dec', 'w-kept', 'w-nov']);
+    });
+
+    it('moves a workout from the month another tab already wrote, not only the stale month', async () => {
+        const cloud = server({ history: [workout('w1', '2026-11-10'), workout('w2', '2026-12-10')] });
+        await open(cloud);
+        const shown = (await snapshot()).data;
+        expect(await submit(cloud, { type: 'history.upsert', workout: workout('w1', '2026-12-02') })).toBe('acknowledged');
+        expect(await submitOnlineDomainOperations(scope, (await snapshot()).revision,
+            { type: 'history.upsert', workout: workout('w1', '2026-10-03') },
+            legalConsent, catalog, key, cloud.transport, undefined, { shown })).toBe('acknowledged');
+        const saved = (await snapshot()).data;
+        expect(saved.history?.map(item => item.id).sort()).toEqual(['w1', 'w2']);
+        expect(saved.history?.find(item => item.id === 'w1')?.date).toBe('2026-10-03');
+        const archive = await readOnlineLocalArchive(scope);
+        expect(archive.documents.find(doc => doc.path === 'history_months/2026-12')?.business).toEqual({
+            w2: expect.objectContaining({ id: 'w2' }),
+        });
+        expect(archive.documents.find(doc => doc.path === 'history_months/2026-10')?.business).toEqual({
+            w1: expect.objectContaining({ id: 'w1', date: '2026-10-03' }),
+        });
+        expect(archive.documents.find(doc => doc.path === 'history_months/2026-11')?.business ?? {}).toEqual({});
+    });
+
+    it('writes only the root when the profile changes', async () => {
+        const cloud = server({
+            profile: { height: '170' },
+            history: [workout('w-nov', '2026-11-10')],
+            nutrition: { '2026-12-10': day('2026-12-10', { steps: 10 }) },
+        });
+        await open(cloud);
+        const current = (await snapshot()).data;
+        const beforeArchive = await readOnlineLocalArchive(scope);
+        expect(await submit(cloud, { type: 'profile.patch', patch: { height: '171' } })).toBe('acknowledged');
+        const desired = (await snapshot()).data;
+        expect(committedPaths(cloud)).toEqual(replacementsFromFullProjection(current, desired));
+        expect(committedPaths(cloud)).toEqual(['']);
+        const afterArchive = await readOnlineLocalArchive(scope);
+        for (const path of ['history_months/2026-11', 'nutrition_months/2026-12']) {
+            expect(afterArchive.documents.find(doc => doc.path === path)?.business)
+                .toEqual(beforeArchive.documents.find(doc => doc.path === path)?.business);
+        }
+        expect(desired.profile?.height).toBe('171');
+    });
+
+    it('refuses a save against another revision without writing', async () => {
+        const cloud = server({ history: [workout('w1')] });
+        await open(cloud);
+        const bytes = await get(storageKey);
+        await expect(submitOnlineDomainOperations(scope, 6, { type: 'profile.patch', patch: { height: '171' } },
+            legalConsent, catalog, key, cloud.transport)).rejects.toThrow('copia locale preservata');
+        expect(await get(storageKey)).toBe(bytes);
+        expect(cloud.transport.commit).not.toHaveBeenCalled();
     });
 });
 
