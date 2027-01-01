@@ -177,6 +177,70 @@ describe('Kinde account preflight for an explicit guest transfer (read-only)', (
         expect(await get(guestKey)).toBe(before);
     });
 
+    it('claims the OAuth publication before pinning CSRF on the guest return', async () => {
+        const source = await inspectKindeGuestTransferSource();
+        const intent = await reserveKindeGuestTransferIntent(source, 'register');
+        const claimedCsrf = 'AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI';
+        let cookies = '';
+        const account = session(UID, 0);
+        const send = vi.fn<typeof fetch>().mockImplementation(async (route, init) => {
+            if (route === '/api/auth/session') {
+                if (cookies === '') {
+                    cookies = '__Host-logbook_csrf=' + claimedCsrf;
+                    const claimed = reply(account);
+                    claimed.headers.set('x-logbook-session-claimed', '1');
+                    return claimed;
+                }
+                return reply(account);
+            }
+            if (route === '/api/auth/kinde/transfer/status') {
+                expect(new Headers(init?.headers).get('x-csrf-token')).toBe(claimedCsrf);
+                return reply({ status: 'matched', uid: UID, fenceEpoch: 1 });
+            }
+            throw new Error('Unexpected guest OAuth return route');
+        });
+        await expect(inspectKindeGuestTransferOAuthReturn({
+            send, stillCurrent: () => true, browserCookies: () => cookies,
+        })).resolves.toEqual({
+            kind: 'oauth-return-observed', reservationId: intent.id,
+            principal: { uid: UID, fenceEpoch: 1, healthConsentRevision: 0 },
+        });
+        expect(send.mock.calls.map(([url]) => url)).toEqual([
+            '/api/auth/session', '/api/auth/session',
+            '/api/auth/kinde/transfer/status',
+            '/api/auth/session', '/api/auth/session',
+        ]);
+        expect(readKindeGuestTransferIntentForOwnTab()).toEqual(intent);
+    });
+
+    it('replaces a leftover CSRF cookie when claiming the guest OAuth publication', async () => {
+        const source = await inspectKindeGuestTransferSource();
+        const intent = await reserveKindeGuestTransferIntent(source, 'register');
+        const claimedCsrf = 'AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI';
+        let cookies = cookie();
+        const account = session(UID, 0);
+        const send = vi.fn<typeof fetch>().mockImplementation(async (route, init) => {
+            if (route === '/api/auth/session') {
+                if (cookies === cookie()) {
+                    cookies = '__Host-logbook_csrf=' + claimedCsrf;
+                    const claimed = reply(account);
+                    claimed.headers.set('x-logbook-session-claimed', '1');
+                    return claimed;
+                }
+                return reply(account);
+            }
+            if (route === '/api/auth/kinde/transfer/status') {
+                expect(new Headers(init?.headers).get('x-csrf-token')).toBe(claimedCsrf);
+                return reply({ status: 'matched', uid: UID, fenceEpoch: 1 });
+            }
+            throw new Error('Unexpected guest OAuth return route');
+        });
+        await expect(inspectKindeGuestTransferOAuthReturn({
+            send, stillCurrent: () => true, browserCookies: () => cookies,
+        })).resolves.toMatchObject({ reservationId: intent.id });
+        expect(new Headers(send.mock.calls[2][1]?.headers).get('x-csrf-token')).toBe(claimedCsrf);
+    });
+
     it('recovers the original OAuth callback witness before the account has accepted health consent', async () => {
         const source = await inspectKindeGuestTransferSource();
         const intent = await reserveKindeGuestTransferIntent(source, 'register');

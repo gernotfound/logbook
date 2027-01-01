@@ -1,4 +1,5 @@
 import {
+    captureKindeCandidatePresenceFence,
     captureKindeCandidateSessionFence,
     KindeCandidateBoundaryError,
     readKindeCandidateAccess,
@@ -93,16 +94,27 @@ export async function inspectKindeGuestTransferOAuthReturn({
 }): Promise<KindeGuestOAuthReturnObservation> {
     const intent = readKindeGuestTransferIntentForOwnTab();
     if (!intent) throw new KindeCandidateBoundaryError();
-    const fence = captureKindeCandidateSessionFence({ stillCurrent, browserCookies });
-    const source = await inspectKindeGuestTransferSource(fence.stillCurrent);
-    await revalidateKindeGuestTransferIntent(intent, source, fence.stillCurrent);
+    // The callback plants only a claim cookie. CSRF appears when identity
+    // claims that publication, so a session fence cannot be captured first.
+    // A retry that already holds CSRF keeps the original cookie pin.
+    const presence = captureKindeCandidatePresenceFence({ stillCurrent, browserCookies });
+    const current = presence.csrfToken === null ? stillCurrent : presence.stillCurrent;
+    const source = await inspectKindeGuestTransferSource(current);
+    await revalidateKindeGuestTransferIntent(intent, source, current);
 
+    // Identity claims the publication and may replace a leftover CSRF, so it
+    // cannot inherit the pre-claim cookie pin.
     const before = await readKindeCandidateIdentity({
-        send, browserCookies, stillCurrent: fence.stillCurrent,
+        send, browserCookies, stillCurrent,
     });
-    if (before.kind !== 'email-verified' || !fence.stillCurrent()) {
+    if (before.kind !== 'email-verified' || !stillCurrent()) {
         throw new KindeCandidateBoundaryError();
     }
+    // A leftover CSRF from logout is replaced when identity claims the
+    // publication. Keep the original pin only while that cookie is unchanged.
+    const fence = presence.csrfToken !== null && presence.stillCurrent()
+        ? { csrfToken: presence.csrfToken, stillCurrent: presence.stillCurrent }
+        : captureKindeCandidateSessionFence({ stillCurrent, browserCookies });
 
     await assertGuestTransferSessionWitness(intent, before.principal, fence, send);
     const after = await readKindeCandidateIdentity({

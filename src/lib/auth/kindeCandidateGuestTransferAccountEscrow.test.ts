@@ -61,6 +61,40 @@ describe('original guest→Kinde OAuth attempt: explicit lost-tab recovery', () 
         expect(await get(ESCROW_KEY)).toBeUndefined();
     });
 
+    it('claims the OAuth publication before recovering a lost tab without CSRF', async () => {
+        const source = await inspectKindeGuestTransferSource();
+        const original = await reserveKindeGuestTransferIntent(source, 'register');
+        sessionStorage.removeItem('logbook:kinde-guest-transfer-tab-intent');
+        const claimedCsrf = 'AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI';
+        let cookies = '';
+        const send = vi.fn<typeof fetch>().mockImplementation(async (route, init) => {
+            if (route === '/api/auth/session') {
+                if (cookies === '') {
+                    cookies = '__Host-logbook_csrf=' + claimedCsrf;
+                    const claimed = reply({
+                        authenticated: true, uid: UID, emailVerified: true,
+                        fenceEpoch: 1, healthConsentRevision: 1,
+                    });
+                    claimed.headers.set('x-logbook-session-claimed', '1');
+                    return claimed;
+                }
+                return reply({
+                    authenticated: true, uid: UID, emailVerified: true,
+                    fenceEpoch: 1, healthConsentRevision: 1,
+                });
+            }
+            if (route === '/api/auth/kinde/transfer/status') {
+                expect(new Headers(init?.headers).get('x-csrf-token')).toBe(claimedCsrf);
+                return reply({ status: 'matched', uid: UID, fenceEpoch: 1 });
+            }
+            throw new Error('Unexpected guest recovery route');
+        });
+        await expect(recoverKindeGuestTransferTabExplicitly({
+            stillCurrent: () => true, browserCookies: () => cookies, send,
+        })).resolves.toEqual(original);
+        expect(readKindeGuestTransferIntentForOwnTab()).toEqual(original);
+    });
+
     it('re-attaches a lost tab hint to the original live server-bound session, without starting OAuth', async () => {
         const source = await inspectKindeGuestTransferSource();
         const original = await reserveKindeGuestTransferIntent(source, 'register');
