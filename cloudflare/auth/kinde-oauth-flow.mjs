@@ -378,9 +378,24 @@ export function createKindeOAuthFlow(configuration, {
       ).bind(now).run();
       if (pruned?.success !== true || !Number.isSafeInteger(pruned.meta?.changes)
         || pruned.meta.changes < 0 || pruned.meta.changes > 16) throw new KindeOAuthError();
+      // Wall-clock milliseconds can collide across tabs. Publication order
+      // must follow start order for this browser, including a login already
+      // published after its attempt row was consumed.
+      const priorAttempt = await primary.prepare(
+        'SELECT MAX(issued_at_ms) AS issued_at_ms FROM auth_oauth_attempts WHERE browser_hash = ?'
+      ).bind(browserHash).first();
+      const priorPublication = await primary.prepare(
+        'SELECT attempt_issued_at_ms FROM auth_oauth_publications WHERE browser_hash = ?'
+      ).bind(browserHash).first();
+      let issuedAt = now;
+      for (const prior of [priorAttempt?.issued_at_ms, priorPublication?.attempt_issued_at_ms]) {
+        if (Number.isSafeInteger(prior) && prior >= issuedAt) issuedAt = prior + 1;
+      }
+      if (!Number.isSafeInteger(issuedAt) || issuedAt < 1
+        || issuedAt > Number.MAX_SAFE_INTEGER - STATE_LIFETIME_MS) throw new KindeOAuthError();
       const inserted = await primary.prepare(
         'INSERT INTO auth_oauth_attempts (state_hash, browser_hash, code_verifier, nonce, issued_at_ms, expires_at_ms, guest_transfer_hash) VALUES (?, ?, ?, ?, ?, ?, ?)'
-      ).bind(stateHash, browserHash, verifier, nonce, now, now + STATE_LIFETIME_MS, guestTransferHash).run();
+      ).bind(stateHash, browserHash, verifier, nonce, issuedAt, issuedAt + STATE_LIFETIME_MS, guestTransferHash).run();
       if (inserted?.success !== true || inserted.meta?.changes !== 1) throw new KindeOAuthError();
       // A seal between the first proof and the persisted attempt must never
       // yield a redirect. The unreturned PKCE attempt expires normally.
@@ -485,8 +500,6 @@ export function createKindeOAuthFlow(configuration, {
           attempt_state_hash = excluded.attempt_state_hash,
           published_at_ms = excluded.published_at_ms
         WHERE excluded.attempt_issued_at_ms > auth_oauth_publications.attempt_issued_at_ms
-          OR (excluded.attempt_issued_at_ms = auth_oauth_publications.attempt_issued_at_ms
-            AND excluded.attempt_state_hash > auth_oauth_publications.attempt_state_hash)
         RETURNING attempt_state_hash
       `).bind(browserHash, saved.issued_at_ms, stateHash, publishedAt).first();
       const headers = noStoreHeaders();

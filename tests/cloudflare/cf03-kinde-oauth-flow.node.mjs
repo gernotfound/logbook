@@ -518,7 +518,10 @@ void test('parallel tabs reuse browser binding without sharing OAuth state or ve
     assert.equal(a.cookie, b.cookie);
     assert.notEqual(a.state, b.state);
     assert.notEqual(a.nonce, b.nonce);
-    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_oauth_attempts').get().n, 2);
+    const issued = f.sqlite.prepare('SELECT issued_at_ms FROM auth_oauth_attempts ORDER BY issued_at_ms').all();
+    assert.equal(issued.length, 2);
+    assert.equal(issued[1].issued_at_ms > issued[0].issued_at_ms, true,
+      'a later tab must receive a strictly newer attempt time even in the same millisecond');
     assert.equal((await f.oauth.complete(f.db, f.callback(b, 'code-b'))).status, 303);
     const late = await f.oauth.complete(f.db, f.callback(a, 'code-a'));
     assert.equal(late.status, 303);
