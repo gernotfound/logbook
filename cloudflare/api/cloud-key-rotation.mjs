@@ -1,31 +1,12 @@
 import {
-  CloudKeyUnavailableError, unwrapCloudAccountDataKey,
+  CloudKeyUnavailableError, bytesToBase64, canonicalBase64, sortedObjectKeys,
+  unwrapCloudAccountDataKey, validUid, wrappingKey,
 } from './cloud-key-crypto.mjs';
 
 const FORMAT = 'thelogbook-wrapped-account-key';
 const AAD_PREFIX = 'thelogbook:server-wrapped-adk:v2:owner:';
-const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 const encoder = new TextEncoder();
 
-function validUid(uid) {
-  return typeof uid === 'string' && uid.length >= 1 && uid.length <= 128
-    && uid.trim() === uid && !uid.includes('/');
-}
-function canonicalBase64(raw, length) {
-  if (typeof raw !== 'string' || !BASE64.test(raw)) throw new CloudKeyUnavailableError();
-  try {
-    const bytes = Uint8Array.from(atob(raw), char => char.charCodeAt(0));
-    if (bytes.length !== length || btoa(String.fromCharCode(...bytes)) !== raw) {
-      throw new CloudKeyUnavailableError();
-    }
-    return bytes;
-  } catch {
-    throw new CloudKeyUnavailableError();
-  }
-}
-function bytesToBase64(bytes) {
-  return btoa(String.fromCharCode(...bytes));
-}
 function aad(uid, revision) {
   if (!validUid(uid) || !Number.isSafeInteger(revision) || revision < 1 || revision % 2 !== 1) {
     throw new CloudKeyUnavailableError();
@@ -36,7 +17,7 @@ function aad(uid, revision) {
 function validateRotatedEnvelope(uid, raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)
     || Object.getPrototypeOf(raw) !== Object.prototype
-    || Object.keys(raw).sort().join(',') !== 'ciphertext,format,iv,keyVersion,tag,uid,version'
+    || sortedObjectKeys(raw).join(',') !== 'ciphertext,format,iv,keyVersion,tag,uid,version'
     || raw.uid !== uid || raw.format !== FORMAT || raw.version !== 1
     || raw.keyVersion !== 2) throw new CloudKeyUnavailableError();
   return {
@@ -44,15 +25,6 @@ function validateRotatedEnvelope(uid, raw) {
     ciphertext: canonicalBase64(raw.ciphertext, 32),
     tag: canonicalBase64(raw.tag, 16),
   };
-}
-async function wrappingKey(secret) {
-  const raw = canonicalBase64(secret, 32);
-  try {
-    return await crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false,
-      ['encrypt', 'decrypt']);
-  } finally {
-    raw.fill(0);
-  }
 }
 
 async function wrapRotatedCloudAccountDataKey(uid, dataKey, secret, revision = 1) {

@@ -19,8 +19,10 @@ function canonicalReceiptToken(token) {
   if (!TOKEN.test(token)) return false;
   try {
     const raw = atob(token.replaceAll('-', '+').replaceAll('_', '/') + '=');
-    return raw.length === 32
-      && btoa(raw).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '') === token;
+    const encoded = btoa(raw).replaceAll('+', '-').replaceAll('/', '_');
+    const unpadded = encoded.endsWith('==') ? encoded.slice(0, -2)
+      : encoded.endsWith('=') ? encoded.slice(0, -1) : encoded;
+    return raw.length === 32 && unpadded === token;
   } catch { return false; }
 }
 

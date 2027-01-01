@@ -28,6 +28,11 @@ function objectFields(value: unknown): Record<string, unknown> {
     return value as Record<string, unknown>;
 }
 
+function sortedKeys(value: Record<string, unknown>): string {
+    // Receipt payloads are compared by UTF-16 key order, not locale order.
+    return Object.keys(value).sort((left, right) => left < right ? -1 : left > right ? 1 : 0).join(',');
+}
+
 export async function requestKindeCandidateAccountDeletion({
     stillCurrent, expectedCsrfToken, send = fetch, browserCookies = () => document.cookie,
 }: {
@@ -88,7 +93,7 @@ export async function readKindeCandidateDeletionReceipt(
         throw new KindeCandidateBoundaryError(response.status);
     }
     const fields = objectFields(await readKindeCandidateJson(response, signal));
-    const keys = Object.keys(fields).sort().join(',');
+    const keys = sortedKeys(fields);
     if (response.status === 404 && keys === 'error' && fields.error === 'deletion-receipt-not-found') {
         return { state: 'not-found' };
     }
@@ -113,12 +118,12 @@ function rememberedDeletions(raw: string): RememberedDeletion[] {
     const parsed: unknown = JSON.parse(raw);
     const marker = objectFields(parsed);
     const entries = Array.isArray(marker.receipts) ? marker.receipts
-        : Object.keys(marker).sort().join(',') === 'receiptBinding,uid' ? [marker] : null;
+        : sortedKeys(marker) === 'receiptBinding,uid' ? [marker] : null;
     if (entries === null || (Array.isArray(marker.receipts) && Object.keys(marker).join(',') !== 'receipts')
         || entries.length < 1 || entries.length > 16) throw new KindeCandidateBoundaryError();
     const receipts = entries.map(entry => {
         const item = objectFields(entry);
-        if (Object.keys(item).sort().join(',') !== 'receiptBinding,uid'
+        if (sortedKeys(item) !== 'receiptBinding,uid'
             || typeof item.uid !== 'string' || !UID.test(item.uid)
             || typeof item.receiptBinding !== 'string' || !BINDING.test(item.receiptBinding)) {
             throw new KindeCandidateBoundaryError();

@@ -10,11 +10,11 @@ export class CloudKeyUnavailableError extends Error {
   }
 }
 
-function validUid(uid) {
+export function validUid(uid) {
   return typeof uid === 'string' && uid.length >= 1 && uid.length <= 128
     && uid.trim() === uid && !uid.includes('/');
 }
-function canonicalBase64(raw, length) {
+export function canonicalBase64(raw, length) {
   if (typeof raw !== 'string' || !BASE64.test(raw)) throw new CloudKeyUnavailableError();
   try {
     const bytes = Uint8Array.from(atob(raw), char => char.charCodeAt(0));
@@ -26,8 +26,12 @@ function canonicalBase64(raw, length) {
     throw new CloudKeyUnavailableError();
   }
 }
-function bytesToBase64(bytes) {
+export function bytesToBase64(bytes) {
   return btoa(String.fromCharCode(...bytes));
+}
+export function sortedObjectKeys(raw) {
+  // Canonical envelope checks compare UTF-16 key order, not locale order.
+  return Object.keys(raw).sort((left, right) => left < right ? -1 : left > right ? 1 : 0);
 }
 function aad(uid, revision) {
   if (!validUid(uid) || !Number.isSafeInteger(revision) || revision < 1 || revision % 2 !== 1) {
@@ -41,7 +45,7 @@ function aad(uid, revision) {
 function validateEnvelope(uid, raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)
     || Object.getPrototypeOf(raw) !== Object.prototype
-    || Object.keys(raw).sort().join(',') !== 'ciphertext,format,iv,keyVersion,tag,uid,version'
+    || sortedObjectKeys(raw).join(',') !== 'ciphertext,format,iv,keyVersion,tag,uid,version'
     || raw.uid !== uid || raw.format !== FORMAT || raw.version !== 1
     || raw.keyVersion !== 1) throw new CloudKeyUnavailableError();
   return {
@@ -50,7 +54,7 @@ function validateEnvelope(uid, raw) {
     tag: canonicalBase64(raw.tag, 16),
   };
 }
-async function wrappingKey(secret) {
+export async function wrappingKey(secret) {
   const raw = canonicalBase64(secret, 32);
   try {
     return await crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false,

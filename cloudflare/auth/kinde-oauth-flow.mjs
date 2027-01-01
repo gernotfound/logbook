@@ -542,7 +542,7 @@ export function createKindeOAuthFlow(configuration, {
       phase = 'session';
       // Denial may survive an application D1 rollback. No cookie may be
       // delivered without fresh Recovery proof on both sides of issuance.
-      if (requireAccountAccess !== null) await requireAccountAccess(principal.uid);
+      if (typeof requireAccountAccess === 'function') await requireAccountAccess(principal.uid);
       // A slower callback from an earlier tab must not replace the session a
       // later attempt already published for this browser.
       const publishedAt = Date.now();
@@ -571,7 +571,7 @@ export function createKindeOAuthFlow(configuration, {
       const sessionToken = cookieToken(issued.setCookies[0], SESSION_COOKIE);
       const csrfToken = cookieToken(issued.setCookies[1], '__Host-logbook_csrf');
       if (!sessionToken || !csrfToken) throw new KindeOAuthError();
-      if (requireAccountAccess !== null) await requireAccountAccess(principal.uid);
+      if (typeof requireAccountAccess === 'function') await requireAccountAccess(principal.uid);
       // Session cookies are issued only when the landing page claims this
       // publication. A delayed callback can refresh the claim cookie, never
       // the session cookies of a newer login.
@@ -592,7 +592,7 @@ export function createKindeOAuthFlow(configuration, {
       `).bind(claimHash, browserHash, stateHash, principal.uid, saved.guest_transfer_hash,
         await hashSessionSecret(sessionToken), await hashSessionSecret(csrfToken), expiresAt).run();
       if (storedClaim?.success !== true || storedClaim.meta?.changes !== 1) throw new KindeOAuthError();
-      if (requireAccountAccess !== null) await requireAccountAccess(principal.uid);
+      if (typeof requireAccountAccess === 'function') await requireAccountAccess(principal.uid);
       headers.append('Set-Cookie', OAUTH_CLAIM_COOKIE + '='
         + bundles.flatMap(bundle => [bundle.claim, bundle.session, bundle.csrf]).join('.')
         + '; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=' + (CLAIM_LIFETIME_MS / 1000));
@@ -644,7 +644,7 @@ export function createKindeOAuthFlow(configuration, {
             || !GUEST_TRANSFER_HASH.test(saved.guest_transfer_hash))) {
           return null;
         }
-        if (requireAccountAccess !== null) await requireAccountAccess(saved.uid);
+        if (typeof requireAccountAccess === 'function') await requireAccountAccess(saved.uid);
         return sessionSetCookies(bundle.session, bundle.csrf);
       }
       return null;

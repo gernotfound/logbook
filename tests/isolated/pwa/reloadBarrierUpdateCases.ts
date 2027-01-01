@@ -92,7 +92,13 @@ export function registerReloadUpdateCases(ctx: ReloadSuiteContext): void {
         expect(ctx.disk.get(protectedDeviceKey('workout', 'guest'))).toMatch(/^tlb-sealed:/);
     });
     
-    it('waits for the replacement service worker to install before a required-update reload', async () => {
+    const installingReplacement = () => {
+        const registration = {
+            active: null as ServiceWorker | null,
+            waiting: null as ServiceWorker | null,
+            installing: null as ServiceWorker | null,
+            update: vi.fn(async () => undefined),
+        };
         const worker = Object.assign(new EventTarget(), {
             state: 'installing' as ServiceWorkerState,
             postMessage: vi.fn((message: { type: string }, ports?: MessagePort[]) => {
@@ -102,19 +108,19 @@ export function registerReloadUpdateCases(ctx: ReloadSuiteContext): void {
                 worker.dispatchEvent(new Event('statechange'));
             }),
         });
+        registration.installing = worker as unknown as ServiceWorker;
         const stateListener = vi.spyOn(worker, 'addEventListener');
-        const registration = {
-            active: null as ServiceWorker | null,
-            waiting: null as ServiceWorker | null,
-            installing: worker as unknown as ServiceWorker,
-            update: vi.fn(async () => undefined),
-        };
         vi.stubGlobal('navigator', {
             serviceWorker: Object.assign(new EventTarget(), {
                 getRegistration: vi.fn(async () => registration),
                 controller: null,
             }),
         });
+        return { registration, worker, stateListener };
+    };
+
+    it('waits for the replacement service worker to install before a required-update reload', async () => {
+        const { registration, worker, stateListener } = installingReplacement();
     
         const reload = vi.fn();
         const attempt = requiredUpdateHardReload(reload);
@@ -334,29 +340,8 @@ export function registerReloadUpdateCases(ctx: ReloadSuiteContext): void {
     });
     
     it('rejects a required-update reload if identity changes while the new Service Worker installs', async () => {
-        const worker = Object.assign(new EventTarget(), {
-            state: 'installing' as ServiceWorkerState,
-            postMessage: vi.fn((message: { type: string }, ports?: MessagePort[]) => {
-                if (reportCachedRelease(message, ports)) return;
-                registration.active = worker as unknown as ServiceWorker;
-                worker.state = 'activated';
-                worker.dispatchEvent(new Event('statechange'));
-            }),
-        });
-        const stateListener = vi.spyOn(worker, 'addEventListener');
-        const registration = {
-            active: null as ServiceWorker | null,
-            waiting: null as ServiceWorker | null,
-            installing: worker as unknown as ServiceWorker,
-            update: vi.fn(async () => undefined),
-        };
-        vi.stubGlobal('navigator', {
-            serviceWorker: Object.assign(new EventTarget(), {
-                getRegistration: vi.fn(async () => registration),
-                controller: null,
-            }),
-        });
-    
+        const { registration, worker, stateListener } = installingReplacement();
+
         const reload = vi.fn();
         const pending = requiredUpdateHardReload(reload);
         await vi.waitFor(() => expect(stateListener).toHaveBeenCalledWith('statechange', expect.any(Function)));

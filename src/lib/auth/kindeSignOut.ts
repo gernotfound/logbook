@@ -22,7 +22,8 @@ export async function accountCopyProof(uid: string, stillCurrent: () => boolean)
     const owner = userOwner(uid);
     const archive = await get<unknown>('logbook:v2:' + owner);
     const draftPrefix = protectedDeviceKey('draft', owner);
-    const drafts = deviceKeys().filter(key => key.startsWith(draftPrefix)).sort()
+    const drafts = deviceKeys().filter(key => key.startsWith(draftPrefix))
+        .sort((left, right) => left < right ? -1 : left > right ? 1 : 0)
         .map(key => [key, readBrowserValueStrict(key)]);
     const proof = await digest(canonical([archive ?? null, drafts]));
     if (!stillCurrent()) throw new KindeCandidateBoundaryError();
