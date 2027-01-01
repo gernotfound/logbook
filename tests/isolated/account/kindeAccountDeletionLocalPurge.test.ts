@@ -102,6 +102,32 @@ describe('Kinde terminal deletion and device archive', () => {
         expect(isLocalPurgePending(owner)).toBe(false);
     });
 
+    it('keeps every deletion receipt and purges only the archive bound to a completed one', async () => {
+        const otherUid = 'k_' + 'B'.repeat(43);
+        const otherBinding = 'cd'.repeat(32);
+        await rememberKindeCandidateDeletion(uid, binding, () => true);
+        await rememberKindeCandidateDeletion(otherUid, otherBinding, () => true);
+        const marker = localStorage.getItem(markerKey);
+        expect(marker).toContain(binding);
+        expect(marker).toContain(otherBinding);
+        const send = vi.fn<typeof fetch>().mockImplementation(async (input, init) => {
+            if (String(input) === '/api/auth/session') return json({ error: 'unauthorized' }, 401);
+            const headers = new Headers(init?.headers);
+            const requested = headers.get(bindingHeader);
+            if (requested === binding) return json(receipt, 200, true);
+            if (requested === otherBinding) {
+                return json({ state: 'processing', receipt: otherBinding.slice(0, 16) });
+            }
+            return json({ error: 'deletion-receipt-not-found' }, 404);
+        });
+        const result = await recovery(send);
+        expect(result.localPurgePerformed).toBe(true);
+        expect(await get(ownerArchive)).toBeUndefined();
+        expect(await get(otherArchive)).toBe(archiveBytes);
+        expect(localStorage.getItem(markerKey)).toContain(otherBinding);
+        expect(localStorage.getItem(markerKey)).not.toContain(binding);
+    });
+
     it('does not erase while the guest owns local storage', async () => {
         await rememberKindeCandidateDeletion(uid, binding, () => true);
         localStorage.setItem('logbook_is_guest', 'true');

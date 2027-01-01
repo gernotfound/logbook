@@ -293,6 +293,39 @@ export function registerManualDeletionHttpTests() {
     } finally { f.close(); }
   });
 
+  void test('a later deletion start keeps the earlier accepted receipt and its status', async () => {
+    const f = await fixture();
+    try {
+      f.env.CF06_DELETION_ENROLLMENT_ENABLED = 'enabled';
+      f.env.KINDE_ERASURE_KEY_B64 = Buffer.alloc(32, 77).toString('base64');
+      f.env.KINDE_ERASURE_KEY_ID = 'synthetic-v1';
+      const firstLogin = await f.login();
+      f.env.CF06_MANUAL_DELETION_ENABLED = 'enabled';
+      f.env.CF06_RECOVERY_GENERATION = '2';
+      f.env.CF08_IDENTITY_RECOVERY_FENCE = 'enabled';
+      const first = await beginManualDeletion(f, firstLogin);
+      assert.equal((await f.handler(manualDeletionCallback(f, firstLogin, first), f.env)).status, 200);
+      assert.equal((await readDeletionStatus(f, first.receiptCookie)).status, 200);
+
+      f.setSubject('kp_synthetic_user_second_account');
+      const secondLogin = await f.login();
+      const started = await f.handler(f.post(DELETION_START, secondLogin.cookie + '; ' + first.receiptCookie, secondLogin.csrf), f.env);
+      assert.equal(started.status, 303);
+      const receiptCookie = started.headers.getSetCookie().find(cookie => cookie.startsWith('__Host-logbook_delete_receipt='));
+      assert.ok(receiptCookie);
+      const kept = receiptCookie.split(';')[0];
+      assert.equal(kept.includes(first.receiptCookie.split('=')[1]), true,
+        'a later deletion start must keep the earlier receipt capability');
+      const firstBinding = createHash('sha256').update(first.receiptCookie.split('=')[1]).digest('hex');
+      const earlier = await f.handler(new Request(ORIGIN + DELETION_STATUS, { headers: {
+        cookie: kept, origin: ORIGIN, 'sec-fetch-site': 'same-origin',
+        'x-logbook-deletion-receipt-binding': firstBinding,
+      } }), f.env);
+      assert.equal(earlier.status, 200);
+      assert.equal((await earlier.json()).state, 'processing');
+    } finally { f.close(); }
+  });
+
   void test('manual deletion HTTP refuses a Recovery generation switch after starting OAuth', async () => {
     const f = await fixture();
     try {

@@ -4,6 +4,7 @@ import { requireIndependentAccountErasureDenial } from '../recovery/account-eras
 export const DELETION_STATUS_PATH = '/api/auth/kinde/deletion/status';
 const RECEIPT_COOKIE = '__Host-logbook_delete_receipt';
 const TOKEN = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
+const MAX_DELETION_RECEIPTS = 16;
 const encoder = new TextEncoder();
 
 function response(status, body, binding = null) {
@@ -14,20 +15,31 @@ function response(status, body, binding = null) {
   } });
 }
 
-function receiptToken(request) {
+function canonicalReceiptToken(token) {
+  if (!TOKEN.test(token)) return false;
+  try {
+    const raw = atob(token.replaceAll('-', '+').replaceAll('_', '/') + '=');
+    return raw.length === 32
+      && btoa(raw).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '') === token;
+  } catch { return false; }
+}
+
+function receiptTokens(request) {
   const header = request.headers.get('cookie');
   if (!header || header.length > 4096) return null;
   const matches = header.split(';').map(cookie => cookie.trim())
     .filter(cookie => cookie.startsWith(RECEIPT_COOKIE + '='));
   if (matches.length !== 1) return null;
-  const token = matches[0].slice(RECEIPT_COOKIE.length + 1);
-  if (!TOKEN.test(token)) return null;
-  try {
-    const raw = atob(token.replaceAll('-', '+').replaceAll('_', '/') + '=');
-    return raw.length === 32
-      && btoa(raw).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '') === token
-      ? token : null;
-  } catch { return null; }
+  const tokens = matches[0].slice(RECEIPT_COOKIE.length + 1).split('.');
+  if (tokens.length < 1 || tokens.length > MAX_DELETION_RECEIPTS
+    || tokens.some(token => !canonicalReceiptToken(token))
+    || new Set(tokens).size !== tokens.length) return null;
+  return tokens;
+}
+
+async function receiptHashOf(token) {
+  const hash = await crypto.subtle.digest('SHA-256', encoder.encode(token));
+  return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
 /**
@@ -38,19 +50,24 @@ function receiptToken(request) {
  * This read never advances a job, opens Recovery, or purges device storage.
  */
 export async function readKindeDeletionStatus(request, db, recoveryDb, expectedGeneration) {
-  const token = receiptToken(request);
-  if (!token) return response(404, { error: 'deletion-receipt-not-found' });
+  const tokens = receiptTokens(request);
+  if (!tokens) return response(404, { error: 'deletion-receipt-not-found' });
   if (!db || !recoveryDb || db === recoveryDb
     || !Number.isSafeInteger(expectedGeneration) || expectedGeneration < 1) {
     return response(503, { error: 'deletion-status-unavailable' });
   }
   try {
-    const hash = await crypto.subtle.digest('SHA-256', encoder.encode(token));
-    const receiptHash = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
     const binding = request.headers.get('x-logbook-deletion-receipt-binding');
-    if (binding !== null && binding !== receiptHash) {
-      return response(404, { error: 'deletion-receipt-not-found' });
+    let receiptHash = null;
+    if (binding === null) {
+      receiptHash = await receiptHashOf(tokens[0]);
+    } else {
+      for (const token of tokens) {
+        const hash = await receiptHashOf(token);
+        if (hash === binding) { receiptHash = hash; break; }
+      }
     }
+    if (receiptHash === null) return response(404, { error: 'deletion-receipt-not-found' });
     const row = await db.withSession('first-primary').prepare(`
       SELECT i.*, p.status AS principal_status, p.auth_epoch AS principal_epoch,
         r.uid AS accepted_uid, r.receipt_hash AS accepted_receipt,

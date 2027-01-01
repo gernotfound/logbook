@@ -93,6 +93,25 @@ function browserCookie(header, name = OAUTH_COOKIE) {
   return canonicalToken(value) ? value : null;
 }
 
+const MAX_DELETION_RECEIPTS = 16;
+
+/** Previous deletion receipts stay in the same HttpOnly cookie so a later
+ * request cannot hide an earlier accepted capability. A malformed cookie
+ * fails closed instead of dropping those tokens. */
+function deletionReceiptTokens(header) {
+  if (header == null || header === '') return [];
+  if (typeof header !== 'string' || header.length > 4096) return null;
+  const cookies = header.split(';').map(value => value.trim())
+    .filter(value => value.startsWith(DELETION_RECEIPT_COOKIE + '='));
+  if (cookies.length === 0) return [];
+  if (cookies.length !== 1) return null;
+  const tokens = cookies[0].slice(DELETION_RECEIPT_COOKIE.length + 1).split('.');
+  if (tokens.length < 1 || tokens.length > MAX_DELETION_RECEIPTS
+    || tokens.some(token => !canonicalToken(token))
+    || new Set(tokens).size !== tokens.length) return null;
+  return tokens;
+}
+
 function requireConfiguration(config, callbackPath = CALLBACK_PATH) {
   const { issuer, clientId, clientSecret, apiAudience, appOrigin } = config ?? {};
   if (typeof issuer !== 'string' || typeof clientId !== 'string'
@@ -548,6 +567,10 @@ export function createKindeDeletionOAuthFlow(configuration, { rateLimit, fetchIm
       // random proof is bound to this OAuth state in the primary D1.
       const browser = randomSecret();
       const browserHash = await digestHex(browser);
+      const previousReceipts = deletionReceiptTokens(cookie);
+      if (previousReceipts === null) return denied(403);
+      const receiptTokens = [browser, ...previousReceipts.filter(token => token !== browser)];
+      if (receiptTokens.length > MAX_DELETION_RECEIPTS) return denied(503);
       const stateHash = await stateDigest(state, generation);
       await requireCurrentGeneration(generation);
       const saved = await saveKindeDeletionAttempt(db, {
@@ -566,7 +589,8 @@ export function createKindeDeletionOAuthFlow(configuration, { rateLimit, fetchIm
         '; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=300');
       // Stored before the provider redirect: a lost callback response cannot
       // strand the owner after their login session has been disabled.
-      headers.append('Set-Cookie', DELETION_RECEIPT_COOKIE + '=' + browser +
+      // Earlier receipt tokens remain after the newest one.
+      headers.append('Set-Cookie', DELETION_RECEIPT_COOKIE + '=' + receiptTokens.join('.') +
         '; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=3888000');
       // The cookie is the capability. Its digest only lets the PWA record
       // which authenticated local owner initiated this particular request.

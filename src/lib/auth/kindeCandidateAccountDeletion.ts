@@ -107,6 +107,40 @@ export async function readKindeCandidateDeletionReceipt(
     throw new KindeCandidateBoundaryError();
 }
 
+type RememberedDeletion = { uid: string; receiptBinding: string };
+
+function rememberedDeletions(raw: string): RememberedDeletion[] {
+    const parsed: unknown = JSON.parse(raw);
+    const marker = objectFields(parsed);
+    const entries = Array.isArray(marker.receipts) ? marker.receipts
+        : Object.keys(marker).sort().join(',') === 'receiptBinding,uid' ? [marker] : null;
+    if (entries === null || (Array.isArray(marker.receipts) && Object.keys(marker).join(',') !== 'receipts')
+        || entries.length < 1 || entries.length > 16) throw new KindeCandidateBoundaryError();
+    const receipts = entries.map(entry => {
+        const item = objectFields(entry);
+        if (Object.keys(item).sort().join(',') !== 'receiptBinding,uid'
+            || typeof item.uid !== 'string' || !UID.test(item.uid)
+            || typeof item.receiptBinding !== 'string' || !BINDING.test(item.receiptBinding)) {
+            throw new KindeCandidateBoundaryError();
+        }
+        return { uid: item.uid, receiptBinding: item.receiptBinding };
+    });
+    if (new Set(receipts.map(item => item.receiptBinding)).size !== receipts.length) {
+        throw new KindeCandidateBoundaryError();
+    }
+    return receipts;
+}
+
+function writeRememberedDeletions(receipts: RememberedDeletion[]): void {
+    if (receipts.length === 0) {
+        removeBrowserValue(LOCAL_DELETION);
+        return;
+    }
+    const marker = { receipts };
+    writeBrowserJson(LOCAL_DELETION, marker);
+    if (readBrowserValueStrict(LOCAL_DELETION) !== JSON.stringify(marker)) throw new KindeCandidateBoundaryError();
+}
+
 export async function rememberKindeCandidateDeletion(
     uid: string, receiptBinding: string, stillCurrent: () => boolean,
 ): Promise<void> {
@@ -115,9 +149,12 @@ export async function rememberKindeCandidateDeletion(
     }
     await navigator.locks.request(LOCAL_DELETION, () => {
         if (!stillCurrent()) throw new KindeCandidateBoundaryError();
-        const marker = { uid, receiptBinding };
-        writeBrowserJson(LOCAL_DELETION, marker);
-        if (readBrowserValueStrict(LOCAL_DELETION) !== JSON.stringify(marker)) throw new KindeCandidateBoundaryError();
+        const raw = readBrowserValueStrict(LOCAL_DELETION);
+        const previous = raw === null ? [] : rememberedDeletions(raw);
+        const receipts = previous.some(item => item.receiptBinding === receiptBinding)
+            ? previous : [...previous, { uid, receiptBinding }];
+        if (receipts.length > 16) throw new KindeCandidateBoundaryError();
+        writeRememberedDeletions(receipts);
     });
 }
 
@@ -136,12 +173,8 @@ export async function recoverKindeCandidateDeletion({
 }): Promise<{ receipt: KindeDeletionReceipt; localPurgePerformed: boolean }> {
     const raw = readBrowserValueStrict(LOCAL_DELETION);
     if (raw === null) return { receipt: await readKindeCandidateDeletionReceipt(send), localPurgePerformed: false };
-    const marker = objectFields(JSON.parse(raw));
-    if (Object.keys(marker).sort().join(',') !== 'receiptBinding,uid'
-        || typeof marker.uid !== 'string' || !UID.test(marker.uid)
-        || typeof marker.receiptBinding !== 'string' || !BINDING.test(marker.receiptBinding)
-        || !navigator.locks?.request) throw new KindeCandidateBoundaryError();
-    const { uid, receiptBinding } = marker;
+    const remembered = rememberedDeletions(raw);
+    if (!navigator.locks?.request) throw new KindeCandidateBoundaryError();
     const fence = captureKindeCandidatePresenceFence({ stillCurrent, browserCookies });
     const current = () => fence.stillCurrent() && readBrowserValueStrict(LOCAL_DELETION) === raw;
     if (fence.csrfToken !== null) throw new KindeCandidateBoundaryError();
@@ -150,16 +183,33 @@ export async function recoverKindeCandidateDeletion({
     // Keep it through failure so a partially fenced purge can be retried.
     return navigator.locks.request(LOCAL_DELETION, async () => {
         if (!current()) throw new KindeCandidateBoundaryError();
-        const receipt = await readKindeCandidateDeletionReceipt(send, receiptBinding);
+        const remaining: RememberedDeletion[] = [];
+        let receipt: KindeDeletionReceipt = { state: 'not-found' };
+        let localPurgePerformed = false;
+        let identityChecked = false;
+        for (const item of remembered) {
+            const status = await readKindeCandidateDeletionReceipt(send, item.receiptBinding);
+            if (!current()) throw new KindeCandidateBoundaryError();
+            receipt = status;
+            if (status.state !== 'complete') {
+                remaining.push(item);
+                continue;
+            }
+            if (!identityChecked) {
+                const identity = await readKindeCandidateIdentity({ stillCurrent: current, send, browserCookies });
+                if (identity.kind !== 'signed-out' || !current()) throw new KindeCandidateBoundaryError();
+                identityChecked = true;
+            }
+            const { purgeCompletedAccountLocalData } = await import('../db/completedAccountLocalPurge');
+            await purgeCompletedAccountLocalData(userOwner(item.uid), current);
+            if (!current()) throw new KindeCandidateBoundaryError();
+            localPurgePerformed = true;
+        }
         if (!current()) throw new KindeCandidateBoundaryError();
-        if (receipt.state !== 'complete') return { receipt, localPurgePerformed: false };
-        const identity = await readKindeCandidateIdentity({ stillCurrent: current, send, browserCookies });
-        if (identity.kind !== 'signed-out' || !current()) throw new KindeCandidateBoundaryError();
-
-        const { purgeCompletedAccountLocalData } = await import('../db/completedAccountLocalPurge');
-        await purgeCompletedAccountLocalData(userOwner(uid), current);
-        if (!current()) throw new KindeCandidateBoundaryError();
-        removeBrowserValue(LOCAL_DELETION);
-        return { receipt, localPurgePerformed: true };
+        if (remaining.length !== remembered.length) writeRememberedDeletions(remaining);
+        if (remaining.length > 0 && receipt.state === 'complete') {
+            receipt = await readKindeCandidateDeletionReceipt(send, remaining[remaining.length - 1].receiptBinding);
+        }
+        return { receipt, localPurgePerformed };
     });
 }
