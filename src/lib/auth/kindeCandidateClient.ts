@@ -341,10 +341,13 @@ export async function readKindeCandidateAccess({
 }): Promise<KindeCandidateAccess> {
     // Pin the browser incarnation before any network read. Equal UID and
     // D1 epochs are not proof that two HTTP responses share one session.
-    const fence = captureKindeCandidatePresenceFence({ stillCurrent, browserCookies });
+    let fence = captureKindeCandidatePresenceFence({ stillCurrent, browserCookies });
     const first = await post('/api/auth/session', send, fence.stillCurrent);
     assertCurrent(fence.stillCurrent);
     if (first.unauthorized) return { kind: 'signed-out' };
+    if (fence.csrfToken === null) {
+        fence = captureKindeCandidatePresenceFence({ stillCurrent, browserCookies });
+    }
     if (fence.csrfToken === null) throw new KindeCandidateBoundaryError();
     const owner = principal(first.body);
     const requestWallMs = Date.now();

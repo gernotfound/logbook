@@ -99,6 +99,8 @@ export function reconciliationSql(plan) {
     `UPDATE auth_sessions SET revoked_at_ms=MAX(issued_at_ms, ${now}) WHERE revoked_at_ms IS NULL;`,
     'DELETE FROM auth_oauth_attempts;',
     'DELETE FROM auth_oauth_publications;',
+    'DELETE FROM auth_oauth_session_claims;',
+    'DELETE FROM auth_oauth_browser_starts;',
     'DELETE FROM kinde_deletion_oauth_attempts;',
     // A code revoked or spent after the restore point would work again.
     `UPDATE invite_codes SET revoked_at_ms=MAX(created_at_ms, ${now}) WHERE uid IS NULL AND revoked_at_ms IS NULL;`,

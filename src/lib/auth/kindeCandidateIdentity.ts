@@ -87,11 +87,16 @@ export async function readKindeCandidateIdentity({
     stillCurrent: () => boolean;
     browserCookies?: () => string;
 }): Promise<KindeCandidateIdentity> {
-    const fence = captureKindeCandidatePresenceFence({ stillCurrent, browserCookies });
+    let fence = captureKindeCandidatePresenceFence({ stillCurrent, browserCookies });
     const first = await readStatus(send, fence.stillCurrent, fence.csrfToken);
     if (!fence.stillCurrent()) throw new KindeCandidateBoundaryError();
     if (typeof first === 'string') return { kind: 'signed-out', superseded: first };
     if (first === null) return { kind: 'signed-out' };
+    // The OAuth callback plants a claim cookie; the first session read mints
+    // the CSRF partner. Recapture only when that first read created it.
+    if (fence.csrfToken === null) {
+        fence = captureKindeCandidatePresenceFence({ stillCurrent, browserCookies });
+    }
     if (fence.csrfToken === null) throw new KindeCandidateBoundaryError();
     const last = await readStatus(send, fence.stillCurrent, fence.csrfToken);
     if (!fence.stillCurrent()) throw new KindeCandidateBoundaryError();

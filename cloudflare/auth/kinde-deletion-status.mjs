@@ -58,14 +58,20 @@ export async function readKindeDeletionStatus(request, db, recoveryDb, expectedG
   }
   try {
     const binding = request.headers.get('x-logbook-deletion-receipt-binding');
+    const hashes = [];
+    for (const token of tokens) hashes.push(await receiptHashOf(token));
     let receiptHash = null;
     if (binding === null) {
-      receiptHash = await receiptHashOf(tokens[0]);
-    } else {
-      for (const token of tokens) {
-        const hash = await receiptHashOf(token);
-        if (hash === binding) { receiptHash = hash; break; }
+      // A later abandoned start must not hide an earlier accepted receipt.
+      for (const hash of hashes) {
+        const found = await db.withSession('first-primary').prepare(
+          'SELECT 1 AS matched FROM kinde_account_erasure_intents WHERE receipt_hash = ? AND reauthenticated_at_ms IS NOT NULL'
+        ).bind(hash).first();
+        if (found?.matched === 1) { receiptHash = hash; break; }
       }
+      if (receiptHash === null) receiptHash = hashes[0];
+    } else {
+      receiptHash = hashes.find(hash => hash === binding) ?? null;
     }
     if (receiptHash === null) return response(404, { error: 'deletion-receipt-not-found' });
     const row = await db.withSession('first-primary').prepare(`

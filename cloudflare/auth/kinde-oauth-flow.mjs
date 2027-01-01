@@ -1,5 +1,5 @@
 import { createKindePrincipalProvisioner, KindePrincipalProvisionError } from './kinde-principal-provisioner.mjs';
-import { SESSION_COOKIE } from './session-gate.mjs';
+import { hashSessionSecret, SESSION_COOKIE } from './session-gate.mjs';
 import { issueVerifiedSession } from './session-issuer.mjs';
 import { createKindeDeletionReauthVerifier } from './kinde-login-proof.mjs';
 import { consumeKindeDeletionAttempt, saveKindeDeletionAttempt } from './kinde-deletion-attempts.mjs';
@@ -14,9 +14,12 @@ const DELETION_START_PATH = '/api/auth/kinde/deletion/start';
 const DELETION_CALLBACK_PATH = '/api/auth/kinde/deletion/callback';
 const REQUESTED_SCOPES = Object.freeze(['openid', 'email', 'profile']);
 const OAUTH_COOKIE = '__Host-logbook_oauth';
+const OAUTH_CLAIM_COOKIE = '__Host-logbook_oauth_claim';
 const DELETION_BROWSER_COOKIE = '__Host-logbook_delete_oauth';
 const DELETION_RECEIPT_COOKIE = '__Host-logbook_delete_receipt';
 const STATE_LIFETIME_MS = 10 * 60 * 1000;
+const CLAIM_LIFETIME_MS = 10 * 60 * 1000;
+const MAX_OAUTH_CLAIMS = 8;
 const TOKEN_BODY_LIMIT = 16384;
 const LOGIN_TOKEN_EXCHANGE_TIMEOUT_MS = 10_000;
 const MAX_PROVIDER_JSON_CHUNKS = 256;
@@ -91,6 +94,39 @@ function browserCookie(header, name = OAUTH_COOKIE) {
   if (cookies.length !== 1) return null;
   const value = cookies[0].slice(name.length + 1);
   return canonicalToken(value) ? value : null;
+}
+
+function oauthClaimBundles(header) {
+  if (header == null || header === '') return [];
+  if (typeof header !== 'string' || header.length > 4096) return null;
+  const cookies = header.split(';').map(value => value.trim())
+    .filter(value => value.startsWith(OAUTH_CLAIM_COOKIE + '='));
+  if (cookies.length === 0) return [];
+  if (cookies.length !== 1) return null;
+  const tokens = cookies[0].slice(OAUTH_CLAIM_COOKIE.length + 1).split('.');
+  if (tokens.length < 3 || tokens.length > MAX_OAUTH_CLAIMS * 3 || tokens.length % 3 !== 0
+    || tokens.some(token => !canonicalToken(token))
+    || new Set(tokens).size !== tokens.length) return null;
+  const bundles = [];
+  for (let index = 0; index < tokens.length; index += 3) {
+    bundles.push({ claim: tokens[index], session: tokens[index + 1], csrf: tokens[index + 2] });
+  }
+  return bundles;
+}
+
+function cookieToken(setCookie, name) {
+  if (typeof setCookie !== 'string' || !setCookie.startsWith(name + '=')) return null;
+  const token = setCookie.slice(name.length + 1).split(';')[0];
+  return canonicalToken(token) ? token : null;
+}
+
+function sessionSetCookies(sessionToken, csrfToken) {
+  return [
+    SESSION_COOKIE + '=' + sessionToken +
+      '; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=' + (7 * 24 * 60 * 60),
+    '__Host-logbook_csrf=' + csrfToken +
+      '; Path=/; Secure; SameSite=Lax; Max-Age=' + (7 * 24 * 60 * 60),
+  ];
 }
 
 const MAX_DELETION_RECEIPTS = 16;
@@ -378,24 +414,24 @@ export function createKindeOAuthFlow(configuration, {
       ).bind(now).run();
       if (pruned?.success !== true || !Number.isSafeInteger(pruned.meta?.changes)
         || pruned.meta.changes < 0 || pruned.meta.changes > 16) throw new KindeOAuthError();
-      // Wall-clock milliseconds can collide across tabs. Publication order
-      // must follow start order for this browser, including a login already
-      // published after its attempt row was consumed.
-      const priorAttempt = await primary.prepare(
-        'SELECT MAX(issued_at_ms) AS issued_at_ms FROM auth_oauth_attempts WHERE browser_hash = ?'
-      ).bind(browserHash).first();
-      const priorPublication = await primary.prepare(
-        'SELECT attempt_issued_at_ms FROM auth_oauth_publications WHERE browser_hash = ?'
-      ).bind(browserHash).first();
-      let issuedAt = now;
-      for (const prior of [priorAttempt?.issued_at_ms, priorPublication?.attempt_issued_at_ms]) {
-        if (Number.isSafeInteger(prior) && prior >= issuedAt) issuedAt = prior + 1;
+      const prunedClaims = await primary.prepare(
+        'DELETE FROM auth_oauth_session_claims WHERE claim_hash IN (SELECT claim_hash FROM auth_oauth_session_claims WHERE expires_at_ms <= ? ORDER BY expires_at_ms LIMIT 16)'
+      ).bind(now).run();
+      if (prunedClaims?.success !== true || !Number.isSafeInteger(prunedClaims.meta?.changes)
+        || prunedClaims.meta.changes < 0 || prunedClaims.meta.changes > 16) throw new KindeOAuthError();
+      // Concurrent tabs can share a millisecond. A per-browser counter is the
+      // publication order, including a login already claimed after consume.
+      const started = await primary.prepare(`
+        INSERT INTO auth_oauth_browser_starts (browser_hash, start_seq) VALUES (?, 1)
+        ON CONFLICT(browser_hash) DO UPDATE SET start_seq = start_seq + 1
+        RETURNING start_seq
+      `).bind(browserHash).first();
+      if (!started || !Number.isSafeInteger(started.start_seq) || started.start_seq < 1) {
+        throw new KindeOAuthError();
       }
-      if (!Number.isSafeInteger(issuedAt) || issuedAt < 1
-        || issuedAt > Number.MAX_SAFE_INTEGER - STATE_LIFETIME_MS) throw new KindeOAuthError();
       const inserted = await primary.prepare(
-        'INSERT INTO auth_oauth_attempts (state_hash, browser_hash, code_verifier, nonce, issued_at_ms, expires_at_ms, guest_transfer_hash) VALUES (?, ?, ?, ?, ?, ?, ?)'
-      ).bind(stateHash, browserHash, verifier, nonce, issuedAt, issuedAt + STATE_LIFETIME_MS, guestTransferHash).run();
+        'INSERT INTO auth_oauth_attempts (state_hash, browser_hash, code_verifier, nonce, issued_at_ms, expires_at_ms, guest_transfer_hash, start_seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+      ).bind(stateHash, browserHash, verifier, nonce, now, now + STATE_LIFETIME_MS, guestTransferHash, started.start_seq).run();
       if (inserted?.success !== true || inserted.meta?.changes !== 1) throw new KindeOAuthError();
       // A seal between the first proof and the persisted attempt must never
       // yield a redirect. The unreturned PKCE attempt expires normally.
@@ -439,10 +475,11 @@ export function createKindeOAuthFlow(configuration, {
       // concurrent callback can receive a verifier; ambiguous results never
       // trigger exchange or issuance. An OAuth error also consumes its state.
       const saved = await db.withSession('first-primary').prepare(
-        'DELETE FROM auth_oauth_attempts WHERE state_hash = ? AND browser_hash = ? AND expires_at_ms > ? RETURNING code_verifier, nonce, guest_transfer_hash, issued_at_ms'
+        'DELETE FROM auth_oauth_attempts WHERE state_hash = ? AND browser_hash = ? AND expires_at_ms > ? RETURNING code_verifier, nonce, guest_transfer_hash, issued_at_ms, start_seq'
       ).bind(stateHash, browserHash, Date.now()).first();
       if (!saved || !canonicalToken(saved.code_verifier) || !canonicalToken(saved.nonce)
         || !Number.isSafeInteger(saved.issued_at_ms) || saved.issued_at_ms < 1
+        || !Number.isSafeInteger(saved.start_seq) || saved.start_seq < 1
         || (saved.guest_transfer_hash !== null
           && (!GUEST_TRANSFER_HASH.test(saved.guest_transfer_hash) || input.shortcut !== null))) {
         return denied(400);
@@ -493,15 +530,15 @@ export function createKindeOAuthFlow(configuration, {
       const publishedAt = Date.now();
       const claimed = await db.withSession('first-primary').prepare(`
         INSERT INTO auth_oauth_publications (
-          browser_hash, attempt_issued_at_ms, attempt_state_hash, published_at_ms
+          browser_hash, start_seq, attempt_state_hash, published_at_ms
         ) VALUES (?, ?, ?, ?)
         ON CONFLICT(browser_hash) DO UPDATE SET
-          attempt_issued_at_ms = excluded.attempt_issued_at_ms,
+          start_seq = excluded.start_seq,
           attempt_state_hash = excluded.attempt_state_hash,
           published_at_ms = excluded.published_at_ms
-        WHERE excluded.attempt_issued_at_ms > auth_oauth_publications.attempt_issued_at_ms
+        WHERE excluded.start_seq > auth_oauth_publications.start_seq
         RETURNING attempt_state_hash
-      `).bind(browserHash, saved.issued_at_ms, stateHash, publishedAt).first();
+      `).bind(browserHash, saved.start_seq, stateHash, publishedAt).first();
       const headers = noStoreHeaders();
       // Only a fixed destination bound to the consumed state can affect navigation.
       // The app must still read back identity, consent and archive readiness.
@@ -513,15 +550,114 @@ export function createKindeOAuthFlow(configuration, {
       if (!issued || !Array.isArray(issued.setCookies) || issued.setCookies.length !== 2) {
         throw new KindeOAuthError();
       }
+      const sessionToken = cookieToken(issued.setCookies[0], SESSION_COOKIE);
+      const csrfToken = cookieToken(issued.setCookies[1], '__Host-logbook_csrf');
+      if (!sessionToken || !csrfToken) throw new KindeOAuthError();
       if (requireAccountAccess !== null) await requireAccountAccess(principal.uid);
-      for (const cookie of issued.setCookies) headers.append('Set-Cookie', cookie);
+      // Session cookies are issued only when the landing page claims this
+      // publication. A delayed callback can refresh the claim cookie, never
+      // the session cookies of a newer login.
+      const previousClaims = oauthClaimBundles(request.headers.get('cookie'));
+      if (previousClaims === null) throw new KindeOAuthError();
+      const claim = randomSecret();
+      const bundles = [{ claim, session: sessionToken, csrf: csrfToken },
+        ...previousClaims.filter(bundle => bundle.claim !== claim)];
+      if (bundles.length > MAX_OAUTH_CLAIMS) throw new KindeOAuthError();
+      const claimHash = await digestHex(claim);
+      const expiresAt = publishedAt + CLAIM_LIFETIME_MS;
+      if (!Number.isSafeInteger(expiresAt) || expiresAt <= publishedAt) throw new KindeOAuthError();
+      const storedClaim = await db.withSession('first-primary').prepare(`
+        INSERT INTO auth_oauth_session_claims (
+          claim_hash, browser_hash, attempt_state_hash, uid, guest_transfer_hash,
+          session_token_hash, csrf_token_hash, expires_at_ms
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `).bind(claimHash, browserHash, stateHash, principal.uid, saved.guest_transfer_hash,
+        await hashSessionSecret(sessionToken), await hashSessionSecret(csrfToken), expiresAt).run();
+      if (storedClaim?.success !== true || storedClaim.meta?.changes !== 1) throw new KindeOAuthError();
+      if (requireAccountAccess !== null) await requireAccountAccess(principal.uid);
+      headers.append('Set-Cookie', OAUTH_CLAIM_COOKIE + '='
+        + bundles.flatMap(bundle => [bundle.claim, bundle.session, bundle.csrf]).join('.')
+        + '; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=' + (CLAIM_LIFETIME_MS / 1000));
       return new Response(null, { status: 303, headers });
     } catch {
       return denied(503, phase);
     }
   }
 
-  return Object.freeze({ start, complete });
+  async function claimSession(db, request) {
+    if (!db || typeof db.withSession !== 'function') return null;
+    const cookie = request.headers.get('cookie');
+    const bundles = oauthClaimBundles(cookie);
+    const browser = browserCookie(cookie);
+    if (!bundles || !browser) return null;
+    try {
+      const browserHash = await digestHex(browser);
+      const publication = await db.withSession('first-primary').prepare(
+        'SELECT attempt_state_hash FROM auth_oauth_publications WHERE browser_hash = ?'
+      ).bind(browserHash).first();
+      if (!publication || typeof publication.attempt_state_hash !== 'string') return null;
+      const now = Date.now();
+      for (const bundle of bundles) {
+        const claimHash = await digestHex(bundle.claim);
+        const saved = await db.withSession('first-primary').prepare(`
+          DELETE FROM auth_oauth_session_claims
+          WHERE claim_hash = ? AND browser_hash = ? AND attempt_state_hash = ? AND expires_at_ms > ?
+            AND session_token_hash = ? AND csrf_token_hash = ?
+          RETURNING uid, guest_transfer_hash
+        `).bind(claimHash, browserHash, publication.attempt_state_hash, now,
+          await hashSessionSecret(bundle.session), await hashSessionSecret(bundle.csrf)).first();
+        if (!saved || typeof saved.uid !== 'string' || saved.uid.length < 1) continue;
+        if (saved.guest_transfer_hash !== null
+          && (typeof saved.guest_transfer_hash !== 'string'
+            || !GUEST_TRANSFER_HASH.test(saved.guest_transfer_hash))) {
+          return null;
+        }
+        if (requireAccountAccess !== null) await requireAccountAccess(saved.uid);
+        return sessionSetCookies(bundle.session, bundle.csrf);
+      }
+      // A delayed older callback can replace the claim cookie after a newer
+      // login. The browser binding still names the current publication.
+      const pending = await db.withSession('first-primary').prepare(`
+        DELETE FROM auth_oauth_session_claims
+        WHERE claim_hash = (
+          SELECT claim_hash FROM auth_oauth_session_claims
+          WHERE browser_hash = ? AND attempt_state_hash = ? AND expires_at_ms > ?
+          ORDER BY expires_at_ms DESC LIMIT 1
+        )
+        RETURNING uid, guest_transfer_hash
+      `).bind(browserHash, publication.attempt_state_hash, now).first();
+      if (!pending || typeof pending.uid !== 'string' || pending.uid.length < 1) return null;
+      if (pending.guest_transfer_hash !== null
+        && (typeof pending.guest_transfer_hash !== 'string'
+          || !GUEST_TRANSFER_HASH.test(pending.guest_transfer_hash))) {
+        return null;
+      }
+      if (requireAccountAccess !== null) await requireAccountAccess(pending.uid);
+      const issued = await issueVerifiedSession(db, pending.uid, pending.guest_transfer_hash);
+      if (!issued || !Array.isArray(issued.setCookies) || issued.setCookies.length !== 2) {
+        throw new KindeOAuthError();
+      }
+      if (requireAccountAccess !== null) await requireAccountAccess(pending.uid);
+      return issued.setCookies;
+    } catch {
+      return null;
+    }
+  }
+
+  return Object.freeze({ start, complete, claimSession });
+}
+
+/** Claim a published OAuth login without constructing the hosted flow. */
+export async function claimKindeOAuthSession(db, request, requireAccountAccess = null) {
+  const flow = createKindeOAuthFlow({
+    issuer: 'https://claim.invalid', clientId: 'claim-client',
+    clientSecret: 'claim-secret-value', apiAudience: 'claim-audience',
+    appOrigin: 'https://claim.invalid',
+  }, {
+    rateLimit: async () => true,
+    requireAccountAccess,
+  });
+  return flow.claimSession(db, request);
 }
 
 /**

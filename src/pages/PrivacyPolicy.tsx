@@ -18,7 +18,7 @@ export const PrivacyPolicy: React.FC<{ onClose: () => void }> = ({ onClose }) =>
               Informativa sulla privacy
             </h2>
             <p style={{ margin: '4px 0 0', fontSize: 'var(--font-size-meta)', color: 'var(--text-muted)' }}>
-              Versione 2.5.0 · In vigore dal 24 dicembre 2026 · Revisione 4 del 28 dicembre 2026
+              Versione 2.5.0 · In vigore dal 24 dicembre 2026 · Revisione 5 del 1 gennaio 2027
             </p>
           </div>
           <button
@@ -88,6 +88,7 @@ export const PrivacyPolicy: React.FC<{ onClose: () => void }> = ({ onClose }) =>
             <ul style={ulStyle}>
             <li><strong>__Host-logbook_session</strong> e <strong>__Host-logbook_csrf</strong>: identificazione della sessione e protezione delle richieste; durata nel browser: 7 giorni dall'accesso. Una sessione revocata non consente l'accesso anche se il cookie è ancora presente.</li>
             <li><strong>__Host-logbook_oauth</strong>: protezione del passaggio al servizio di autenticazione, 10 minuti.</li>
+            <li><strong>__Host-logbook_oauth_claim</strong>: completa l'accesso dopo il ritorno dal servizio di autenticazione, 10 minuti.</li>
             <li><strong>__Host-logbook_delete_oauth</strong>: protezione della verifica di identità per la cancellazione dell'account, 5 minuti.</li>
             <li><strong>__Host-logbook_delete_receipt</strong>: consultazione dello stato della cancellazione, 45 giorni.</li>
             <li><strong>__Host-logbook_invite</strong>: contiene il codice invito inserito, per completare la creazione dell'account, 7 giorni.</li>

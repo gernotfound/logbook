@@ -518,10 +518,10 @@ void test('parallel tabs reuse browser binding without sharing OAuth state or ve
     assert.equal(a.cookie, b.cookie);
     assert.notEqual(a.state, b.state);
     assert.notEqual(a.nonce, b.nonce);
-    const issued = f.sqlite.prepare('SELECT issued_at_ms FROM auth_oauth_attempts ORDER BY issued_at_ms').all();
+    const issued = f.sqlite.prepare('SELECT start_seq FROM auth_oauth_attempts ORDER BY start_seq').all();
     assert.equal(issued.length, 2);
-    assert.equal(issued[1].issued_at_ms > issued[0].issued_at_ms, true,
-      'a later tab must receive a strictly newer attempt time even in the same millisecond');
+    assert.equal(issued[1].start_seq > issued[0].start_seq, true,
+      'a later tab must receive a strictly newer start sequence');
     assert.equal((await f.oauth.complete(f.db, f.callback(b, 'code-b'))).status, 303);
     const late = await f.oauth.complete(f.db, f.callback(a, 'code-a'));
     assert.equal(late.status, 303);
@@ -549,18 +549,75 @@ void test('a late older OAuth callback cannot replace the session already publis
   const f = await fixture();
   try {
     const older = await f.start();
-    f.sqlite.exec('UPDATE auth_oauth_attempts SET issued_at_ms = issued_at_ms - 1000, expires_at_ms = expires_at_ms - 1000');
     const newer = await f.start(older.cookie);
     const published = await f.oauth.complete(f.db, f.callback(newer, 'code-newer'));
     assert.equal(published.status, 303);
     const valid = published.headers.getSetCookie().map(cookie => cookie.split(';')[0]);
     assert.equal(valid.length, 2);
-    const late = await f.oauth.complete(f.db, f.callback(older, 'code-older'));
+    const late = await f.oauth.completeCallback(f.db, f.callback(older, 'code-older'));
     assert.equal(late.status, 303);
-    assert.deepEqual(late.headers.getSetCookie(), []);
+    assert.equal(late.headers.getSetCookie().some(cookie => cookie.startsWith('__Host-logbook_session=')
+      || cookie.startsWith('__Host-logbook_csrf=')), false);
+    const lateClaim = late.headers.getSetCookie().find(cookie => cookie.startsWith('__Host-logbook_oauth_claim='));
+    if (lateClaim) {
+      const refused = await f.oauth.claimSession(f.db, new Request(appOrigin + '/api/auth/session', {
+        method: 'POST', headers: { cookie: older.cookie + '; ' + lateClaim.split(';')[0] + '; ' + valid.join('; ') },
+      }));
+      assert.equal(refused, null);
+    }
     const live = f.sqlite.prepare('SELECT token_hash FROM auth_sessions WHERE revoked_at_ms IS NULL').all();
     assert.equal(live.length, 1);
     assert.equal(live[0].token_hash, createHash('sha256').update(valid[0].split('=')[1]).digest('hex'));
+  } finally { f.close(); }
+});
+
+void test('a delayed older callback claim cannot overwrite a session already claimed by a newer tab', async () => {
+  const f = await fixture();
+  try {
+    const older = await f.start();
+    const newer = await f.start(older.cookie);
+    const olderCallback = await f.oauth.completeCallback(f.db, f.callback(older, 'code-older'));
+    assert.equal(olderCallback.status, 303);
+    const olderClaim = olderCallback.headers.getSetCookie().find(cookie => cookie.startsWith('__Host-logbook_oauth_claim='));
+    assert.ok(olderClaim);
+    const newerCallback = await f.oauth.completeCallback(f.db, f.callback(newer, 'code-newer'));
+    assert.equal(newerCallback.status, 303);
+    const newerClaim = newerCallback.headers.getSetCookie().find(cookie => cookie.startsWith('__Host-logbook_oauth_claim='));
+    assert.ok(newerClaim);
+    const claimed = await f.oauth.claimSession(f.db, new Request(appOrigin + '/api/auth/session', {
+      method: 'POST', headers: { cookie: newer.cookie + '; ' + newerClaim.split(';')[0] },
+    }));
+    assert.equal(claimed?.length, 2);
+    const delayed = await f.oauth.claimSession(f.db, new Request(appOrigin + '/api/auth/session', {
+      method: 'POST', headers: {
+        cookie: older.cookie + '; ' + olderClaim.split(';')[0] + '; ' + claimed.map(cookie => cookie.split(';')[0]).join('; '),
+      },
+    }));
+    assert.equal(delayed, null);
+    const live = f.sqlite.prepare('SELECT token_hash FROM auth_sessions WHERE revoked_at_ms IS NULL').all();
+    assert.equal(live.length, 1);
+    assert.equal(live[0].token_hash, createHash('sha256').update(claimed[0].split(';')[0].split('=')[1]).digest('hex'));
+  } finally { f.close(); }
+});
+
+void test('a delayed older claim cookie cannot hide the session of a newer publication', async () => {
+  const f = await fixture();
+  try {
+    const older = await f.start();
+    const newer = await f.start(older.cookie);
+    const olderCallback = await f.oauth.completeCallback(f.db, f.callback(older, 'code-older-delay'));
+    assert.equal(olderCallback.status, 303);
+    const olderClaim = olderCallback.headers.getSetCookie().find(cookie => cookie.startsWith('__Host-logbook_oauth_claim='));
+    assert.ok(olderClaim);
+    const newerCallback = await f.oauth.completeCallback(f.db, f.callback(newer, 'code-newer-delay'));
+    assert.equal(newerCallback.status, 303);
+    const claimed = await f.oauth.claimSession(f.db, new Request(appOrigin + '/api/auth/session', {
+      method: 'POST', headers: { cookie: newer.cookie + '; ' + olderClaim.split(';')[0] },
+    }));
+    assert.equal(claimed?.length, 2);
+    const live = f.sqlite.prepare('SELECT token_hash FROM auth_sessions WHERE revoked_at_ms IS NULL').all();
+    assert.equal(live.length, 1);
+    assert.equal(live[0].token_hash, createHash('sha256').update(claimed[0].split(';')[0].split('=')[1]).digest('hex'));
   } finally { f.close(); }
 });
 

@@ -129,11 +129,28 @@ export async function createKindeOAuthFixture() {
   };
   await seedInvite(sqlite, INVITE);
   // The synthetic browser has already entered its personal code.
+  async function finishLogin(flow, database, request) {
+    const response = await flow.complete(database, request);
+    if (response.status !== 303) return response;
+    const claim = response.headers.getSetCookie().find(cookie => cookie.startsWith('__Host-logbook_oauth_claim='));
+    if (!claim) return response;
+    const browser = request.headers.get('cookie') ?? '';
+    const claimed = await flow.claimSession(database, new Request(appOrigin + '/api/auth/session', {
+      method: 'POST', headers: { cookie: browser + '; ' + claim.split(';')[0] },
+    }));
+    if (!claimed) return response;
+    const headers = new Headers(response.headers);
+    headers.delete('Set-Cookie');
+    for (const cookie of claimed) headers.append('Set-Cookie', cookie);
+    return new Response(null, { status: 303, headers });
+  }
   const invitedFlow = overrides => {
     const flow = createKindeOAuthFlow(config, { ...dependencies, ...overrides });
     return {
       start: (database, request) => flow.start(database, withInvite(request, INVITE)),
-      complete: (database, request) => flow.complete(database, withInvite(request, INVITE)),
+      complete: (database, request) => finishLogin(flow, database, withInvite(request, INVITE)),
+      completeCallback: (database, request) => flow.complete(database, withInvite(request, INVITE)),
+      claimSession: (database, request) => flow.claimSession(database, request),
     };
   };
   const oauth = invitedFlow({});

@@ -1,7 +1,7 @@
 // Private same-origin Kinde HTTP boundary reached only through the public
 // frontend's OAuth/session-only service binding. Health APIs are not served
 // here: consent, keys and sync belong to the private API Worker.
-import { createKindeDeletionOAuthFlow, createKindeOAuthFlow, GUEST_REGISTRATION_HASH_CONTEXT } from './kinde-oauth-flow.mjs';
+import { claimKindeOAuthSession, createKindeDeletionOAuthFlow, createKindeOAuthFlow, GUEST_REGISTRATION_HASH_CONTEXT } from './kinde-oauth-flow.mjs';
 import { DELETION_CALLBACK_PATH, DELETION_START_PATH, handleKindeManualDeletion } from './kinde-manual-deletion-http.mjs';
 import { DELETION_STATUS_PATH, readKindeDeletionStatus } from './kinde-deletion-status.mjs';
 import { acceptKindeDeletionWebhook, KINDE_DELETION_WEBHOOK_PATH } from './kinde-deletion-webhook.mjs';
@@ -99,13 +99,25 @@ async function sessionSuperseded(request, env) {
 async function sessionStatus(request, env) {
   if (!env.AUTH_GATE || typeof env.AUTH_GATE.fetch !== 'function') return json('unavailable', 503);
   try {
+    let cookie = request.headers.get('cookie') ?? '';
+    let claimedCookies = null;
+    if (cookie.includes('__Host-logbook_oauth_claim=')
+      && env.DB && typeof env.DB.withSession === 'function') {
+      claimedCookies = await claimKindeOAuthSession(env.DB, request, async uid => {
+        await requirePinnedIdentityRecoveryAccess(env, uid);
+      });
+      if (claimedCookies) {
+        const claimed = claimedCookies.map(value => value.split(';')[0]).join('; ');
+        cookie = cookie ? cookie + '; ' + claimed : claimed;
+      }
+    }
     const { status, claims } = await fetchPrivateAuthGate(env.AUTH_GATE, new Request(INTERNAL_AUTH, {
       method: 'POST', signal: request.signal,
       headers: {
         origin: env.APP_ORIGIN,
         'x-original-method': 'POST',
         'x-original-route': '/v1/consent/status',
-        cookie: request.headers.get('cookie') ?? '',
+        cookie,
       },
     }));
     if (status < 200 || status >= 300) {
@@ -118,16 +130,21 @@ async function sessionStatus(request, env) {
     // Identity status reflects the gate; fitness permissions are enforced elsewhere.
     if (!validateClaims(claims)) return json('unavailable', 503);
     await requirePinnedIdentityRecoveryAccess(env, claims.uid);
-    return Response.json({
-      authenticated: true, uid: claims.uid, emailVerified: claims.emailVerified,
-      fenceEpoch: claims.fenceEpoch,
-      healthConsentRevision: claims.healthConsentRevision,
-    }, { headers: {
+    const headers = new Headers({
       'Cache-Control': 'no-store',
       'Referrer-Policy': 'no-referrer',
       'X-Content-Type-Options': 'nosniff',
       'X-Robots-Tag': 'noindex, nofollow',
-    } });
+    });
+    if (claimedCookies) {
+      for (const value of claimedCookies) headers.append('Set-Cookie', value);
+      headers.append('Set-Cookie', '__Host-logbook_oauth_claim=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0');
+    }
+    return Response.json({
+      authenticated: true, uid: claims.uid, emailVerified: claims.emailVerified,
+      fenceEpoch: claims.fenceEpoch,
+      healthConsentRevision: claims.healthConsentRevision,
+    }, { headers });
   } catch { return json('unavailable', 503); }
 }
 
