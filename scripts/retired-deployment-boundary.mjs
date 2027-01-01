@@ -14,5 +14,10 @@ function pathEntryExists(path) {
 }
 
 export function inspectRetiredDeploymentSources(root = '.') {
-  return pathEntryExists(join(root, 'api')) ? ['retired root api/ namespace must not reappear'] : [];
+  const findings = [];
+  if (pathEntryExists(join(root, 'api'))) findings.push('retired root api/ namespace must not reappear');
+  for (const name of ['.firebaserc', 'firebase.json', 'firebase.emulator.json']) {
+    if (pathEntryExists(join(root, name))) findings.push('retired Firebase deployment file must not reappear: ' + name);
+  }
+  return findings;
 }
