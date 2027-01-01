@@ -9,11 +9,11 @@ vi.mock('./components/UI/KindeAccountEntry', () => ({
 
 import App from './App';
 
-test('shows the unauthenticated entry screen with the application heading', () => {
+test('shows the unauthenticated entry screen with the application heading', async () => {
     const { container } = render(<App />);
     expect(container.querySelector('#auth-overlay')).not.toBeNull();
     expect(screen.getByRole('heading', { name: 'TheLogBook' })).toBeDefined();
-    expect(screen.getByTestId('kinde-identity-entry')).toBeDefined();
+    expect(await screen.findByTestId('kinde-identity-entry')).toBeDefined();
     expect(screen.getByTestId('kinde-identity-entry').getAttribute('data-mode')).toBeNull();
     expect(screen.getByTestId('kinde-identity-entry').getAttribute('data-identity-only')).toBe('true');
 });
