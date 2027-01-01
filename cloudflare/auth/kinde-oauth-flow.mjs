@@ -1,5 +1,5 @@
 import { createKindePrincipalProvisioner, KindePrincipalProvisionError } from './kinde-principal-provisioner.mjs';
-import { hashSessionSecret, SESSION_COOKIE } from './session-gate.mjs';
+import { hashSessionSecret, readSessionCookie, SESSION_COOKIE } from './session-gate.mjs';
 import { issueVerifiedSession } from './session-issuer.mjs';
 import { createKindeDeletionReauthVerifier } from './kinde-login-proof.mjs';
 import { consumeKindeDeletionAttempt, saveKindeDeletionAttempt } from './kinde-deletion-attempts.mjs';
@@ -599,11 +599,12 @@ export function createKindeOAuthFlow(configuration, {
       const now = Date.now();
       for (const bundle of bundles) {
         const claimHash = await digestHex(bundle.claim);
+        // Concurrent tabs can present the same claim before either response
+        // plants the session cookies. Both reads must receive those cookies.
         const saved = await db.withSession('first-primary').prepare(`
-          DELETE FROM auth_oauth_session_claims
+          SELECT uid, guest_transfer_hash FROM auth_oauth_session_claims
           WHERE claim_hash = ? AND browser_hash = ? AND attempt_state_hash = ? AND expires_at_ms > ?
             AND session_token_hash = ? AND csrf_token_hash = ?
-          RETURNING uid, guest_transfer_hash
         `).bind(claimHash, browserHash, publication.attempt_state_hash, now,
           await hashSessionSecret(bundle.session), await hashSessionSecret(bundle.csrf)).first();
         if (!saved || typeof saved.uid !== 'string' || saved.uid.length < 1) continue;
@@ -617,6 +618,8 @@ export function createKindeOAuthFlow(configuration, {
       }
       // A delayed older callback can replace the claim cookie after a newer
       // login. The browser binding still names the current publication.
+      // A live session cookie already belongs to that newer login.
+      if (readSessionCookie(cookie)) return null;
       const pending = await db.withSession('first-primary').prepare(`
         DELETE FROM auth_oauth_session_claims
         WHERE claim_hash = (

@@ -600,6 +600,27 @@ void test('a delayed older callback claim cannot overwrite a session already cla
   } finally { f.close(); }
 });
 
+void test('concurrent claims of the same publication both receive the session cookies', async () => {
+  const f = await fixture();
+  try {
+    const login = await f.start();
+    const callback = await f.oauth.completeCallback(f.db, f.callback(login, 'code-concurrent-claim'));
+    assert.equal(callback.status, 303);
+    const claim = callback.headers.getSetCookie().find(cookie => cookie.startsWith('__Host-logbook_oauth_claim='));
+    assert.ok(claim);
+    const request = () => new Request(appOrigin + '/api/auth/session', {
+      method: 'POST', headers: { cookie: login.cookie + '; ' + claim.split(';')[0] },
+    });
+    const [first, second] = await Promise.all([
+      f.oauth.claimSession(f.db, request()),
+      f.oauth.claimSession(f.db, request()),
+    ]);
+    assert.equal(first?.length, 2);
+    assert.deepEqual(second, first);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions WHERE revoked_at_ms IS NULL').get().n, 1);
+  } finally { f.close(); }
+});
+
 void test('a delayed older claim cookie cannot hide the session of a newer publication', async () => {
   const f = await fixture();
   try {
