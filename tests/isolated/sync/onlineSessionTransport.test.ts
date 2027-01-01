@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createOnlineSessionTransport } from '../../../src/lib/sync/onlineSessionTransport';
-import { OnlineDeliveryUnavailableError } from '../../../src/lib/sync/onlineSessionLocal';
+import { OnlineDeliveryUnavailableError, ONLINE_SESSION_PAGE_RESPONSE_BYTES } from '../../../src/lib/sync/onlineSessionLocal';
 
 const query = { after: null, expectedRevision: null, expectedRecoveryGeneration: 2 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
@@ -23,7 +23,7 @@ describe('online session HTTP transport', () => {
             .mockResolvedValueOnce(json({ error: 'unauthorized' }, 403))
             .mockResolvedValueOnce(new Response('{}', { headers: { 'Content-Type': 'application/json' } }))
             .mockResolvedValueOnce(new Response('<html>', { headers: { 'Cache-Control': 'no-store' } }))
-            .mockResolvedValueOnce(new Response('{}', { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Content-Length': '8000000' } }));
+            .mockResolvedValueOnce(new Response('{}', { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Content-Length': String(ONLINE_SESSION_PAGE_RESPONSE_BYTES + 1) } }));
         const transport = createOnlineSessionTransport(send);
         for (let i = 0; i < 4; i++) await expect(transport.page(query, 'csrf')).rejects.toThrow();
     });
