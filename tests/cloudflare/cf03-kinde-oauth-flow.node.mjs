@@ -621,6 +621,29 @@ void test('concurrent claims of the same publication both receive the session co
   } finally { f.close(); }
 });
 
+void test('a leftover revoked session cookie cannot block reclaiming the current publication', async () => {
+  const f = await fixture();
+  try {
+    const first = await f.start();
+    const published = await f.oauth.complete(f.db, f.callback(first, 'code-first-live'));
+    assert.equal(published.status, 303);
+    const leftover = published.headers.getSetCookie().map(cookie => cookie.split(';')[0]).join('; ');
+    f.sqlite.prepare('UPDATE auth_sessions SET revoked_at_ms = issued_at_ms, superseded_by_login = 1').run();
+    const next = await f.start(first.cookie);
+    const callback = await f.oauth.completeCallback(f.db, f.callback(next, 'code-after-revoke'));
+    assert.equal(callback.status, 303);
+    const claim = callback.headers.getSetCookie().find(cookie => cookie.startsWith('__Host-logbook_oauth_claim='));
+    assert.ok(claim);
+    const claimed = await f.oauth.claimSession(f.db, new Request(appOrigin + '/api/auth/session', {
+      method: 'POST', headers: { cookie: leftover + '; ' + next.cookie + '; ' + claim.split(';')[0] },
+    }));
+    assert.equal(claimed?.length, 2);
+    const live = f.sqlite.prepare('SELECT token_hash FROM auth_sessions WHERE revoked_at_ms IS NULL').all();
+    assert.equal(live.length, 1);
+    assert.equal(live[0].token_hash, createHash('sha256').update(claimed[0].split(';')[0].split('=')[1]).digest('hex'));
+  } finally { f.close(); }
+});
+
 void test('a delayed older claim cookie cannot hide the session of a newer publication', async () => {
   const f = await fixture();
   try {

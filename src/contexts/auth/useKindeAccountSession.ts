@@ -102,7 +102,7 @@ export function useKindeAccountSession({
         const current = () => mounted.current && generation.current === token;
         publish({ phase: 'checking', generation: token });
         try {
-            const session = captureKindeCandidatePresenceFence({ stillCurrent: current });
+            let session = captureKindeCandidatePresenceFence({ stillCurrent: current });
             observed.current = session;
             // Before any answer about who is signed in, see settleKindeSignOut.
             const signOutRequest = hasKindeSignOutRequest() ? await observeKindeSignOutRequest() : null;
@@ -161,9 +161,12 @@ export function useKindeAccountSession({
                     return;
                 }
             }
-            const identity = await readKindeCandidateIdentity({ stillCurrent: session.stillCurrent });
+            const identity = await readKindeCandidateIdentity({ stillCurrent: current });
             if (!current()) return;
-            if (!session.stillCurrent()) throw new KindeCandidateBoundaryError();
+            // The first session read after OAuth plants CSRF. Recapture before
+            // the rest of this observation, including leftover cookies from logout.
+            session = captureKindeCandidatePresenceFence({ stillCurrent: current });
+            observed.current = session;
             if (identity.kind === 'signed-out') {
                 await publishSignedOut(session.csrfToken !== null, identity.superseded);
                 return;

@@ -1,6 +1,6 @@
 import {
     captureKindeCandidatePresenceFence, KindeCandidateBoundaryError,
-    readKindeCandidateJson,
+    kindeSessionResponseClaimed, readKindeCandidateJson,
 } from './kindeCandidateClient';
 
 const UID = /^k_[A-Za-z0-9_-]{43}$/;
@@ -40,7 +40,9 @@ function strictIdentity(value: unknown): Identity {
     };
 }
 
-async function readStatus(send: typeof fetch, stillCurrent: () => boolean, csrf: string | null): Promise<Identity | string | null> {
+async function readStatus(send: typeof fetch, stillCurrent: () => boolean, csrf: string | null): Promise<{
+    value: Identity | string | null; claimed: boolean;
+}> {
     if (!stillCurrent()) throw new KindeCandidateBoundaryError();
     let response: Response;
     try {
@@ -51,7 +53,8 @@ async function readStatus(send: typeof fetch, stillCurrent: () => boolean, csrf:
             signal: AbortSignal.timeout(5000),
         });
     } catch { throw new KindeCandidateBoundaryError(); }
-    if (!stillCurrent() || response.redirected
+    const claimed = kindeSessionResponseClaimed(response.headers);
+    if ((!claimed && !stillCurrent()) || response.redirected
         || ['opaque', 'opaqueredirect', 'error'].includes(response.type)) {
         throw new KindeCandidateBoundaryError();
     }
@@ -61,7 +64,7 @@ async function readStatus(send: typeof fetch, stillCurrent: () => boolean, csrf:
         throw new KindeCandidateBoundaryError(response.status);
     }
     const data = await readKindeCandidateJson(response);
-    if (!stillCurrent()) throw new KindeCandidateBoundaryError();
+    if (!claimed && !stillCurrent()) throw new KindeCandidateBoundaryError();
     if (response.status === 401) {
         if (!data || typeof data !== 'object' || Array.isArray(data)
             || Object.keys(data).join(',') !== 'error'
@@ -69,9 +72,9 @@ async function readStatus(send: typeof fetch, stillCurrent: () => boolean, csrf:
             throw new KindeCandidateBoundaryError();
         }
         const proof = response.headers.get('x-logbook-session-superseded');
-        return csrf && proof && /^[a-f0-9]{64}$/.test(proof) ? proof : null;
+        return { value: csrf && proof && /^[a-f0-9]{64}$/.test(proof) ? proof : null, claimed };
     }
-    return strictIdentity(data);
+    return { value: strictIdentity(data), claimed };
 }
 
 /**
@@ -89,11 +92,16 @@ export async function readKindeCandidateIdentity({
 }): Promise<KindeCandidateIdentity> {
     let fence = captureKindeCandidatePresenceFence({ stillCurrent, browserCookies });
     const first = await readStatus(send, fence.stillCurrent, fence.csrfToken);
-    if (!fence.stillCurrent()) throw new KindeCandidateBoundaryError();
-    if (typeof first === 'string') return { kind: 'signed-out', superseded: first };
-    if (first === null) return { kind: 'signed-out' };
     // The OAuth callback plants a claim cookie; the first session read mints
-    // the CSRF partner. Recapture only when that first read created it.
+    // the CSRF partner and may replace a leftover cookie from logout.
+    if (first.claimed) {
+        if (!stillCurrent()) throw new KindeCandidateBoundaryError();
+        fence = captureKindeCandidatePresenceFence({ stillCurrent, browserCookies });
+    } else if (!fence.stillCurrent()) {
+        throw new KindeCandidateBoundaryError();
+    }
+    if (typeof first.value === 'string') return { kind: 'signed-out', superseded: first.value };
+    if (first.value === null) return { kind: 'signed-out' };
     if (fence.csrfToken === null) {
         fence = captureKindeCandidatePresenceFence({ stillCurrent, browserCookies });
     }
@@ -102,13 +110,13 @@ export async function readKindeCandidateIdentity({
     if (!fence.stillCurrent()) throw new KindeCandidateBoundaryError();
     // The pinned credential may have been revoked between the two reads.
     // A strict identity 401 is authoritative; a changed cookie is not.
-    if (typeof last === 'string') return { kind: 'signed-out', superseded: last };
-    if (last === null) return { kind: 'signed-out' };
-    if (last.uid !== first.uid
-        || last.fenceEpoch !== first.fenceEpoch
-        || last.healthConsentRevision !== first.healthConsentRevision
-        || last.emailVerified !== first.emailVerified || !fence.stillCurrent()) {
+    if (typeof last.value === 'string') return { kind: 'signed-out', superseded: last.value };
+    if (last.value === null) return { kind: 'signed-out' };
+    if (last.value.uid !== first.value.uid
+        || last.value.fenceEpoch !== first.value.fenceEpoch
+        || last.value.healthConsentRevision !== first.value.healthConsentRevision
+        || last.value.emailVerified !== first.value.emailVerified || !fence.stillCurrent()) {
         throw new KindeCandidateBoundaryError();
     }
-    return { kind: last.emailVerified ? 'email-verified' : 'email-unverified', principal: last };
+    return { kind: last.value.emailVerified ? 'email-verified' : 'email-unverified', principal: last.value };
 }

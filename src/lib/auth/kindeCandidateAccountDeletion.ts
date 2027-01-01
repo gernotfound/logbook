@@ -177,7 +177,8 @@ export async function recoverKindeCandidateDeletion({
     if (!navigator.locks?.request) throw new KindeCandidateBoundaryError();
     const fence = captureKindeCandidatePresenceFence({ stillCurrent, browserCookies });
     const current = () => fence.stillCurrent() && readBrowserValueStrict(LOCAL_DELETION) === raw;
-    if (fence.csrfToken !== null) throw new KindeCandidateBoundaryError();
+    // Logout and deletion leave the previous CSRF cookie in the browser.
+    // A live session is refused by the signed-out identity read below.
 
     // Serialize the marker across tabs independently of the archive lock.
     // Keep it through failure so a partially fenced purge can be retried.

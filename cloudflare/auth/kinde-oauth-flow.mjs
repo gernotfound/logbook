@@ -618,8 +618,16 @@ export function createKindeOAuthFlow(configuration, {
       }
       // A delayed older callback can replace the claim cookie after a newer
       // login. The browser binding still names the current publication.
-      // A live session cookie already belongs to that newer login.
-      if (readSessionCookie(cookie)) return null;
+      // A live session cookie already belongs to that newer login. Logout
+      // leaves the previous cookies in the browser, so a revoked leftover
+      // must not block reclaiming the current publication.
+      const existingSession = readSessionCookie(cookie);
+      if (existingSession) {
+        const live = await db.withSession('first-primary').prepare(
+          'SELECT 1 AS live FROM auth_sessions WHERE token_hash = ? AND revoked_at_ms IS NULL'
+        ).bind(await hashSessionSecret(existingSession)).first();
+        if (live?.live === 1) return null;
+      }
       const pending = await db.withSession('first-primary').prepare(`
         DELETE FROM auth_oauth_session_claims
         WHERE claim_hash = (

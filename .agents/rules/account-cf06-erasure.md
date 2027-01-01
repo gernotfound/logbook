@@ -90,7 +90,9 @@ senza cancellare le ricevute precedenti. La finalizzazione locale richiede che
 la risposta terminale restituisca lo stesso digest dopo aver verificato il
 cookie e la prova D1/Recovery, e purga soltanto l’archivio di quell’owner.
 Prima e durante la pulizia si ricontrollano assenza di sessione Kinde
-concorrente, stato guest e marker originale. Un errore conserva la prova
+concorrente, stato guest e marker originale. Il cookie CSRF lasciato
+dall’uscita o dalla cancellazione non è una sessione attiva: la pulizia
+richiede la prova di identità signed-out, non l’assenza di quel cookie. Un errore conserva la prova
 locale per il retry.
 Per credenziale assente, corruzione o generazione Recovery diversa ritorna
 404/503 senza inferire erasure. Cookie perso/scaduto o cambio dispositivo

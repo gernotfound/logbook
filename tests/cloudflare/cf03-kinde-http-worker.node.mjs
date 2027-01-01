@@ -249,6 +249,37 @@ void test('real email-proof removal requires a new epoch and denies the original
 
 registerRecoveryFenceTests();
 
+void test('claiming a login replaces leftover session cookies from logout', async () => {
+  const f = await fixture();
+  try {
+    const first = await f.login();
+    const logout = await f.handler(f.post(LOGOUT, first.cookie, first.csrf), f.env);
+    assert.equal(logout.status, 200);
+    assert.deepEqual(logout.headers.getSetCookie(), []);
+    const start = await f.handler(f.post(START, first.cookie), f.env);
+    assert.equal(start.status, 303);
+    const authorize = new URL(start.headers.get('location'));
+    f.setNonce(authorize.searchParams.get('nonce'));
+    const oauth = start.headers.getSetCookie()[0].split(';')[0];
+    const callback = await f.handler(new Request(ORIGIN + CALLBACK
+      + '?code=synthetic-code-after-logout&scope=openid%20email%20profile&state='
+      + authorize.searchParams.get('state'), {
+      headers: { cookie: first.cookie + '; ' + oauth },
+    }), f.env);
+    assert.equal(callback.status, 303);
+    const claim = callback.headers.getSetCookie()[0].split(';')[0];
+    const claimed = await f.handler(f.post(SESSION, first.cookie + '; ' + oauth + '; ' + claim), f.env);
+    assert.equal(claimed.status, 200);
+    assert.equal(claimed.headers.get('x-logbook-session-claimed'), '1');
+    const next = claimed.headers.getSetCookie().filter(value =>
+      value.startsWith('__Host-logbook_session=') || value.startsWith('__Host-logbook_csrf='));
+    assert.equal(next.length, 2);
+    assert.notEqual(next.map(value => value.split(';')[0]).join('; '), first.cookie);
+    assert.equal((await f.handler(f.post(SESSION, next.map(value => value.split(';')[0]).join('; ')), f.env)).status, 200);
+    assert.equal((await f.handler(f.post(SESSION, first.cookie), f.env)).status, 401);
+  } finally { f.close(); }
+});
+
 void test('session status fails closed for revoked, expired, superseded or disabled accounts', async () => {
   // Backdate issuance and expiry together: issued_at+1 may still be in the
   // future on a fast run, and the schema requires expiry > issuance.

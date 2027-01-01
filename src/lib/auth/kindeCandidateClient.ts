@@ -162,7 +162,7 @@ async function post(
     send: typeof fetch,
     stillCurrent: () => boolean,
     csrfToken?: string,
-): Promise<{ unauthorized: true } | { unauthorized: false; body: unknown; headers: Headers }> {
+): Promise<{ unauthorized: true } | { unauthorized: false; body: unknown; headers: Headers; claimed: boolean }> {
     assertCurrent(stillCurrent);
     let response: Response;
     try {
@@ -175,12 +175,13 @@ async function post(
     } catch {
         throw new KindeCandidateBoundaryError();
     }
-    assertCurrent(stillCurrent);
+    const claimed = route === '/api/auth/session' && kindeSessionResponseClaimed(response.headers);
+    if (!claimed) assertCurrent(stillCurrent);
     if (response.redirected || response.type === 'opaqueredirect' || response.type === 'opaque'
         || response.type === 'error') throw new KindeCandidateBoundaryError();
     if (response.status === 401) {
         const denied = await readKindeCandidateJson(response);
-        assertCurrent(stillCurrent);
+        if (!claimed) assertCurrent(stillCurrent);
         if (!record(denied) || !exactKeys(denied, ['error'])
             || denied.error !== 'unauthorized') {
             throw new KindeCandidateBoundaryError();
@@ -189,8 +190,8 @@ async function post(
     }
     if (response.status !== 200) throw new KindeCandidateBoundaryError(response.status);
     const body = await readKindeCandidateJson(response);
-    assertCurrent(stillCurrent);
-    return { unauthorized: false, body, headers: response.headers };
+    if (!claimed) assertCurrent(stillCurrent);
+    return { unauthorized: false, body, headers: response.headers, claimed };
 }
 
 function principal(value: unknown): CandidatePrincipal {
@@ -343,7 +344,12 @@ export async function readKindeCandidateAccess({
     // D1 epochs are not proof that two HTTP responses share one session.
     let fence = captureKindeCandidatePresenceFence({ stillCurrent, browserCookies });
     const first = await post('/api/auth/session', send, fence.stillCurrent);
-    assertCurrent(fence.stillCurrent);
+    if (!first.unauthorized && first.claimed) {
+        if (!stillCurrent()) throw new KindeCandidateBoundaryError();
+        fence = captureKindeCandidatePresenceFence({ stillCurrent, browserCookies });
+    } else {
+        assertCurrent(fence.stillCurrent);
+    }
     if (first.unauthorized) return { kind: 'signed-out' };
     if (fence.csrfToken === null) {
         fence = captureKindeCandidatePresenceFence({ stillCurrent, browserCookies });
@@ -377,6 +383,12 @@ export async function readKindeCandidateAccess({
 
 const CSRF_COOKIE = '__Host-logbook_csrf';
 const CSRF_TOKEN = /^[A-Za-z0-9_-]{43}$/;
+const SESSION_CLAIMED_HEADER = 'x-logbook-session-claimed';
+
+/** The first session read after OAuth plants cookies and may replace a leftover CSRF. */
+export function kindeSessionResponseClaimed(headers: Headers): boolean {
+    return headers.get(SESSION_CLAIMED_HEADER) === '1';
+}
 
 function canonicalCsrf(token: string): boolean {
     if (!CSRF_TOKEN.test(token)) return false;

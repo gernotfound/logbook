@@ -96,6 +96,16 @@ async function sessionSuperseded(request, env) {
   } catch { return null; }
 }
 
+function cookieForClaimedSession(header, claimedCookies) {
+  const kept = typeof header === 'string' && header !== ''
+    ? header.split(';').map(part => part.trim()).filter(part =>
+      part !== ''
+      && !part.startsWith('__Host-logbook_session=')
+      && !part.startsWith('__Host-logbook_csrf='))
+    : [];
+  return [...kept, ...claimedCookies.map(value => value.split(';')[0])].join('; ');
+}
+
 async function sessionStatus(request, env) {
   if (!env.AUTH_GATE || typeof env.AUTH_GATE.fetch !== 'function') return json('unavailable', 503);
   try {
@@ -107,8 +117,9 @@ async function sessionStatus(request, env) {
         await requirePinnedIdentityRecoveryAccess(env, uid);
       });
       if (claimedCookies) {
-        const claimed = claimedCookies.map(value => value.split(';')[0]).join('; ');
-        cookie = cookie ? cookie + '; ' + claimed : claimed;
+        // Logout leaves the previous session cookies in the browser. AuthGate
+        // accepts only one session cookie, so the claimed pair must replace them.
+        cookie = cookieForClaimedSession(cookie, claimedCookies);
       }
     }
     const { status, claims } = await fetchPrivateAuthGate(env.AUTH_GATE, new Request(INTERNAL_AUTH, {
@@ -137,6 +148,7 @@ async function sessionStatus(request, env) {
       'X-Robots-Tag': 'noindex, nofollow',
     });
     if (claimedCookies) {
+      headers.set('x-logbook-session-claimed', '1');
       for (const value of claimedCookies) headers.append('Set-Cookie', value);
       headers.append('Set-Cookie', '__Host-logbook_oauth_claim=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0');
     }

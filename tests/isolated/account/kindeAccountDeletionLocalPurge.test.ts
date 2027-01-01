@@ -90,6 +90,16 @@ describe('Kinde terminal deletion and device archive', () => {
         expect(localStorage.getItem(markerKey)).toBe(marker);
     });
 
+    it('purges the deleted owner even if logout left the previous CSRF cookie', async () => {
+        await rememberKindeCandidateDeletion(uid, binding, () => true);
+        const leftover = () => '__Host-logbook_csrf=' + 'A'.repeat(43);
+        const send = vi.fn<typeof fetch>().mockResolvedValueOnce(json(receipt, 200, true))
+            .mockResolvedValueOnce(json({ error: 'unauthorized' }, 401));
+        await expect(recovery(send, leftover)).resolves.toEqual({ receipt, localPurgePerformed: true });
+        expect(await get(ownerArchive)).toBeUndefined();
+        expect(localStorage.getItem(markerKey)).toBeNull();
+    });
+
     it('does not erase when the browser signs into another account while checking the receipt', async () => {
         await rememberKindeCandidateDeletion(uid, binding, () => true);
         let cookies = '';
