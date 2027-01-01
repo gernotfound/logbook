@@ -90,7 +90,7 @@ function imports(text: string, followDynamic = false, filename = 'snippet.ts'): 
     return result;
 }
 
-function inspectStaticGraph(roots: readonly string[], followDynamic = false): { modules: number; violations: string[] } {
+function inspectStaticGraph(roots: readonly string[], followDynamic = false): { modules: number; violations: string[]; paths: string[] } {
     const checked = new Set<string>();
     const pending = roots.map(path => ({ path: resolve(path), trace: [path] }));
     const violations: string[] = [];
@@ -115,7 +115,11 @@ function inspectStaticGraph(roots: readonly string[], followDynamic = false): { 
             }
         }
     }
-    return { modules: checked.size, violations };
+    return {
+        modules: checked.size,
+        violations,
+        paths: [...checked].map(path => relative(process.cwd(), path).replaceAll('\\', '/')),
+    };
 }
 
 const CLOUDFLARE_ACCOUNT_ROOTS = [
@@ -135,6 +139,16 @@ describe('production module graph', () => {
         const result = inspectStaticGraph(roots, followDynamic);
         expect(result.modules).toBeGreaterThan(minimum);
         expect(result.violations).toEqual([]);
+    });
+
+    it('keeps account entry and terms off the eager main graph until they are needed', () => {
+        const eager = inspectStaticGraph(['src/main.tsx'], false);
+        expect(eager.paths).not.toContain('src/components/UI/KindeAccountEntry.tsx');
+        expect(eager.paths).not.toContain('src/pages/TermsAndConditions.tsx');
+        const reachable = inspectStaticGraph(['src/main.tsx'], true);
+        expect(reachable.paths).toContain('src/components/UI/KindeAccountEntry.tsx');
+        expect(reachable.paths).toContain('src/pages/TermsAndConditions.tsx');
+        expect(reachable.violations).toEqual([]);
     });
 
     it('treats a dynamic import without a literal as an unresolved chunk edge', () => {

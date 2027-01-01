@@ -4,7 +4,7 @@ import { useAppStore } from '../../store/useAppStore';
 import { useAuth } from '../../hooks/useAuth';
 import { LEGAL_VERSIONS } from '../../lib/legalVersions';
 import { PrivacyPolicy } from '../../pages/PrivacyPolicy';
-import { TermsAndConditions } from '../../pages/TermsAndConditions';
+import { LazyTermsAndConditions } from './LazyTermsAndConditions';
 import { useGuestSettings } from '../../hooks/useGuestSettings';
 import { useScrollLock } from '../../hooks/useScrollLock';
 import { useDialogStore } from '../../store/useDialogStore';
@@ -133,7 +133,7 @@ export const ConsentOverlay: React.FC = () => {
             </div>
 
             {showPrivacy && <PrivacyPolicy onClose={() => setShowPrivacy(false)} />}
-            {showTerms && <TermsAndConditions onClose={() => setShowTerms(false)} />}
+            {showTerms && <LazyTermsAndConditions onClose={() => setShowTerms(false)} />}
         </div>
     );
 };

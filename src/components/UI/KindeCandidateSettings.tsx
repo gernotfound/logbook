@@ -7,7 +7,7 @@ import { usePWAInstall } from '../../hooks/usePWAInstall';
 import { checkForAvailablePWAUpdate } from '../../lib/pwaUpdate';
 import { useDialogStore } from '../../store/useDialogStore';
 import { PrivacyPolicy } from '../../pages/PrivacyPolicy';
-import { TermsAndConditions } from '../../pages/TermsAndConditions';
+import { LazyTermsAndConditions } from './LazyTermsAndConditions';
 import '../SettingsView.css';
 
 export interface KindeAccountManagementSections {
@@ -117,7 +117,7 @@ export function KindeCandidateSettings({ management, dataExports, shareExport, o
                 </div>}
             </div>}
             {showPrivacy && <PrivacyPolicy onClose={() => setShowPrivacy(false)} />}
-            {showTerms && <TermsAndConditions onClose={() => setShowTerms(false)} />}
+            {showTerms && <LazyTermsAndConditions onClose={() => setShowTerms(false)} />}
         </div>
     );
 }

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { PrivacyPolicy } from '../../pages/PrivacyPolicy';
-import { TermsAndConditions } from '../../pages/TermsAndConditions';
+import { LazyTermsAndConditions } from './LazyTermsAndConditions';
 
 export type KindeInitialConsentDecision = {
     confirmsOver18: boolean;
@@ -23,6 +23,7 @@ export function KindeInitialConsentForm({
     const [health, setHealth] = useState(false);
     const privacyDetails = useRef<HTMLDetailsElement>(null);
     const termsDetails = useRef<HTMLDetailsElement>(null);
+    const [termsOpen, setTermsOpen] = useState(false);
 
     return (
         <section aria-label={legalUpdate ? 'Nuovi testi legali' : 'Consenso iniziale'}>
@@ -31,7 +32,7 @@ export function KindeInitialConsentForm({
                 <p>Leggi i nuovi testi e conferma per continuare. Il diario e tutti i tuoi dati restano come sono.</p>
             </> : <p>Per aprire il diario, leggi e conferma ciascuna di queste voci.</p>}
             <details className="auth-details" ref={privacyDetails}><summary className="disclosure-summary">Leggi l'informativa sulla privacy</summary><PrivacyPolicy onClose={() => { if (privacyDetails.current) privacyDetails.current.open = false; }} /></details>
-            <details className="auth-details" ref={termsDetails}><summary className="disclosure-summary">Leggi i Termini e Condizioni</summary><TermsAndConditions onClose={() => { if (termsDetails.current) termsDetails.current.open = false; }} /></details>
+            <details className="auth-details" ref={termsDetails} onToggle={event => setTermsOpen(event.currentTarget.open)}><summary className="disclosure-summary">Leggi i Termini e Condizioni</summary>{termsOpen && <LazyTermsAndConditions onClose={() => { if (termsDetails.current) termsDetails.current.open = false; setTermsOpen(false); }} />}</details>
             <label className="auth-registration-adult"><input type="checkbox" checked={over18} disabled={busy}
                 onChange={event => setOver18(event.target.checked)} /> Confermo di avere almeno 18 anni.</label>
             <label className="auth-registration-adult"><input type="checkbox" checked={terms} disabled={busy}
